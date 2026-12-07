@@ -80,20 +80,29 @@ async function runDomTests() {
 
   const rulesJson = JSON.parse(fs.readFileSync(path.join(FRONTEND, 'data', 'offline_rules.json'), 'utf8'));
   const storage = new Map();
+  let swRegistered = false;
   const win = {
     SortIQ: {},
     localStorage: {
       getItem: (k) => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v))
     },
-    location: { hash: '#scan', hostname: '127.0.0.1', protocol: 'http:' },
+    location: { hash: '#scan', hostname: '127.0.0.1', protocol: 'https:' },
+    navigator: {
+      clipboard: { writeText: async () => {} },
+      serviceWorker: {
+        register: async () => { swRegistered = true; return {}; }
+      }
+    },
     addEventListener: () => {},
-    navigator: { clipboard: { writeText: async () => {} } },
     Blob: class Blob { constructor(p) { this.parts = p; } },
     URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
     fetch: async (url) => {
       if (String(url).includes('offline_rules.json')) {
         return { ok: true, json: async () => rulesJson };
+      }
+      if (String(url).includes('/api/rules')) {
+        return new Promise((resolve) => setTimeout(() => resolve({ ok: false }), 250));
       }
       throw new Error('Offline in DOM test');
     },
@@ -103,6 +112,7 @@ async function runDomTests() {
   };
 
   const doc = {
+    readyState: 'complete',
     documentElement: {
       attrs: {},
       setAttribute(k, v) { this.attrs[k] = v; },
@@ -153,7 +163,11 @@ async function runDomTests() {
   }
 
   win.SortIQ.offlineAuditor.setRulesData(rulesJson);
+  const t0 = Date.now();
   await win.SortIQ.initAll();
+  const initMs = Date.now() - t0;
+  assert(initMs < 150, `initAll must not block on slow /api/rules (${initMs}ms)`);
+  assert.strictEqual(swRegistered, true, 'Service Worker must register even when document.readyState === complete');
 
   // Trigger audit via offline text fallback
   byId['scan-text-input'].value = 'greasy pizza box, swollen battery, coffee cup';
@@ -175,6 +189,12 @@ async function runDomTests() {
 
   // Quiz renders question & answers cleanly
   assert(collectText(byId['quiz-question']).length > 10, 'Quiz question must render');
+
+  // Clear button must prevent city switch from resurrecting cleared results
+  byId['scan-clear-btn'].click();
+  assert.strictEqual(byId['scan-results-wrap'].hidden, true, 'Clear must hide results');
+  win.SortIQ.state.set('city_id', 'delhi_mcd');
+  assert.strictEqual(byId['scan-results-wrap'].hidden, true, 'City switch after Clear must NOT resurrect old results');
 
   console.log('ALL_DOM_FLOW_TESTS_PASSED');
 }

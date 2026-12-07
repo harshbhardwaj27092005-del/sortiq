@@ -100,9 +100,9 @@ def _build_gemini_prompt(text: str, city_name: str, allowed_slugs: list[str], ha
     )
 
 
-async def _discover_gemini_model(client: httpx.AsyncClient, api_key: str) -> str | None:
+async def _discover_gemini_model(client: httpx.AsyncClient, headers: dict[str, str]) -> str | None:
     try:
-        resp = await client.get(f"{GEMINI_API_BASE}/models?key={api_key}", timeout=10.0)
+        resp = await client.get(f"{GEMINI_API_BASE}/models", headers=headers, timeout=10.0)
         if resp.status_code != 200:
             return None
         models = resp.json().get("models") or []
@@ -145,36 +145,36 @@ async def _call_gemini_audit(
         "contents": [{"parts": parts}],
         "generationConfig": {"temperature": 0.15, "maxOutputTokens": 900},
     }
+    req_headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
 
-    async with httpx.AsyncClient(timeout=25.0) as client:
-        url = f"{GEMINI_API_BASE}/models/{model}:generateContent?key={api_key}"
-        resp = await client.post(url, json=body)
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
+            resp = await client.post(url, headers=req_headers, json=body)
 
-        if resp.status_code == 404:
-            discovered = await _discover_gemini_model(client, api_key)
-            if discovered and discovered != model:
-                model = discovered
-                retry_url = f"{GEMINI_API_BASE}/models/{model}:generateContent?key={api_key}"
-                resp = await client.post(retry_url, json=body)
+            if resp.status_code == 404:
+                discovered = await _discover_gemini_model(client, req_headers)
+                if discovered and discovered != model:
+                    model = discovered
+                    retry_url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
+                    resp = await client.post(retry_url, headers=req_headers, json=body)
 
-        if resp.status_code != 200:
-            return None
+            if resp.status_code != 200:
+                return None
 
-        _CACHED_WORKING_MODEL = model
-        resp_json = resp.json()
-        raw_text = (
-            ((resp_json.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}]
-        )[0].get("text", "")
+            _CACHED_WORKING_MODEL = model
+            resp_json = resp.json()
+            raw_text = (
+                ((resp_json.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}]
+            )[0].get("text", "")
 
-        try:
             parsed = json.loads(_strip_json_fences(raw_text))
-        except json.JSONDecodeError:
-            return None
-
-        items = parsed.get("items") if isinstance(parsed, dict) else None
-        if not isinstance(items, list) or len(items) == 0:
-            return None
-        return [item for item in items[:15] if isinstance(item, dict)]
+            items = parsed.get("items") if isinstance(parsed, dict) else None
+            if not isinstance(items, list) or len(items) == 0:
+                return None
+            return [item for item in items[:15] if isinstance(item, dict)]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
+        return None
 
 
 async def run_waste_audit(

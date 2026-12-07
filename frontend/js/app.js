@@ -36,19 +36,23 @@
     }
   }
 
-  async function loadRulesBundle() {
-    const { offlineAuditor, api } = global.SortIQ;
-    try {
-      const localResp = await fetch('./data/offline_rules.json');
-      if (localResp && localResp.ok) {
-        const localJson = await localResp.json();
-        offlineAuditor.setRulesData(localJson);
+  function registerServiceWorker() {
+    if (global.navigator && 'serviceWorker' in global.navigator && global.location && global.location.protocol !== 'file:') {
+      const doReg = () => {
+        global.navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+      };
+      if (typeof document !== 'undefined' && document.readyState === 'complete') {
+        doReg();
+      } else {
+        global.addEventListener('load', doReg);
       }
-    } catch (_err) {}
+    }
+  }
 
-    // Best-effort live sync with backend /api/rules (non-blocking)
-    try {
-      const live = await api.fetchRules();
+  function syncLiveRulesInBackground() {
+    const { offlineAuditor, api, rules } = global.SortIQ;
+    if (!api || typeof api.fetchRules !== 'function') return;
+    api.fetchRules().then((live) => {
       if (live && Array.isArray(live.cities) && live.materials) {
         const existing = offlineAuditor.getRulesData();
         const cityMap = {};
@@ -58,13 +62,27 @@
           cities: cityMap,
           materials: live.materials
         });
+        if (rules && typeof rules.refresh === 'function') rules.refresh();
+      }
+    }).catch(() => {});
+  }
+
+  async function loadRulesBundle() {
+    const { offlineAuditor } = global.SortIQ;
+    try {
+      const localResp = await fetch('./data/offline_rules.json');
+      if (localResp && localResp.ok) {
+        const localJson = await localResp.json();
+        offlineAuditor.setRulesData(localJson);
       }
     } catch (_err) {}
+    syncLiveRulesInBackground();
   }
 
   async function initAll() {
     const { state, scanner, rules, impact, quiz } = global.SortIQ;
 
+    registerServiceWorker();
     applyTheme(state.get('theme'));
     await loadRulesBundle();
 
@@ -96,12 +114,6 @@
     };
     global.addEventListener('hashchange', syncFromHash);
     syncFromHash();
-
-    if (global.navigator && 'serviceWorker' in global.navigator && global.location && global.location.protocol !== 'file:') {
-      global.addEventListener('load', () => {
-        global.navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
-      });
-    }
   }
 
   global.SortIQ = global.SortIQ || {};

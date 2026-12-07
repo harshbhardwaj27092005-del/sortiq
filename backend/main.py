@@ -17,8 +17,10 @@ load_dotenv()
 
 DEFAULT_ORIGINS = [
     "http://localhost:3000",
+    "http://127.0.0.1:3000",
     "http://localhost:5500",
     "http://127.0.0.1:5500",
+    "http://localhost:8000",
     "http://127.0.0.1:8000",
     "https://sortiq.vercel.app",
 ]
@@ -81,7 +83,10 @@ class AuditRequest(BaseModel):
 def _client_ip(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if parts:
+            # Rightmost entry is appended by the edge reverse proxy and cannot be spoofed by left-side headers.
+            return parts[-1]
     return request.client.host if request.client else "unknown"
 
 

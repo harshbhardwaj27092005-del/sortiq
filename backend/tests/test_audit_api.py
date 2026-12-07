@@ -256,3 +256,54 @@ def test_audit_rate_limit_429(monkeypatch: Any) -> None:
         assert ok.status_code == 200
     blocked = request("POST", "/api/audit", json_body={"text": "paper", "city_id": "campus_hostel"})
     assert blocked.status_code == 429
+
+
+def test_audit_gemini_timeout_falls_back_cleanly_and_uses_header_key(monkeypatch: Any) -> None:
+    _reset_rate_limiter()
+    monkeypatch.setenv("GEMINI_API_KEY", "super-secret-test-key")
+    auditor_mod._CACHED_WORKING_MODEL = None
+    seen_urls: list[str] = []
+    seen_headers: list[dict[str, str]] = []
+
+    class TimeoutClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> TimeoutClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> bool:
+            return False
+
+        async def post(self, url: str, **kwargs: Any) -> httpx.Response:
+            seen_urls.append(url)
+            seen_headers.append(dict(kwargs.get("headers") or {}))
+            raise httpx.ReadTimeout("simulated Gemini read timeout")
+
+    monkeypatch.setattr(httpx, "AsyncClient", TimeoutClient)
+
+    res = request("POST", "/api/audit", json_body={"text": "pizza box", "city_id": "delhi_mcd"})
+    assert res.status_code == 200
+    assert res.json()["audit_source"] == "fallback"
+    assert seen_urls and "super-secret-test-key" not in seen_urls[0]
+    assert seen_headers and seen_headers[0].get("x-goog-api-key") == "super-secret-test-key"
+
+
+def test_rate_limiter_ignores_spoofed_left_xff_header(monkeypatch: Any) -> None:
+    _reset_rate_limiter()
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    for idx in range(25):
+        ok = request(
+            "POST",
+            "/api/audit",
+            json_body={"text": "paper", "city_id": "campus_hostel"},
+            headers={"X-Forwarded-For": f"10.0.0.{idx}, 203.0.113.9"},
+        )
+        assert ok.status_code == 200
+    blocked = request(
+        "POST",
+        "/api/audit",
+        json_body={"text": "paper", "city_id": "campus_hostel"},
+        headers={"X-Forwarded-For": "10.0.0.99, 203.0.113.9"},
+    )
+    assert blocked.status_code == 429

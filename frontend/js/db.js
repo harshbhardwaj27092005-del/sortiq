@@ -66,7 +66,7 @@
 
     const db = await openDb();
     if (!db) {
-      const list = readFallback();
+      const list = readFallback().filter((item) => item && item.id !== record.id);
       list.unshift(record);
       writeFallback(list.slice(0, 200));
       return record;
@@ -77,7 +77,7 @@
       tx.objectStore(STORE_NAME).put(record);
       tx.oncomplete = () => resolve(record);
       tx.onerror = () => {
-        const list = readFallback();
+        const list = readFallback().filter((item) => item && item.id !== record.id);
         list.unshift(record);
         writeFallback(list.slice(0, 200));
         resolve(record);
@@ -157,8 +157,8 @@
 
   function escapeCsvCell(value) {
     let text = String(value === undefined || value === null ? '' : value);
-    // Guard against spreadsheet CSV formula injection
-    if (/^[=+\-@\t\r]/.test(text)) {
+    // Guard against spreadsheet CSV formula injection (including leading whitespace)
+    if (/^[\s]*[=+\-@\t\r]/.test(text)) {
       text = `'${text}`;
     }
     return `"${text.replace(/"/g, '""')}"`;

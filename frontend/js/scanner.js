@@ -176,10 +176,17 @@
         weightInput.value = String(Math.round(item.weight_g || 50));
         weightInput.className = 'num-input num-input--compact';
         weightInput.setAttribute('aria-label', `Weight in grams for ${item.name}`);
+        weightInput.addEventListener('change', () => {
+          const parsed = Number(weightInput.value);
+          const clamped = Number.isFinite(parsed) ? Math.min(20000, Math.max(5, Math.round(parsed))) : 50;
+          weightInput.value = String(clamped);
+          weightInput.dispatchEvent({ type: 'input' });
+        });
         weightInput.addEventListener('input', () => {
           const nextG = Number(weightInput.value);
           if (!Number.isFinite(nextG) || nextG < 5) return;
-          const updated = currentBatch.items.map((it, i) => (i === idx ? { ...it, weight_g: nextG } : it));
+          const clampedG = Math.min(20000, nextG);
+          const updated = currentBatch.items.map((it, i) => (i === idx ? { ...it, weight_g: clampedG } : it));
           const recomputed = offlineAuditor.recomputeBatch(updated, currentBatch.city_id);
           recomputed.audit_source = currentBatch.audit_source;
           currentBatch = recomputed;
@@ -280,6 +287,19 @@
           fileInput.click();
         }
       });
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dropzone--active');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('dropzone--active');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dropzone--active');
+        const dtFile = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (dtFile) handleFileSelect(dtFile);
+      });
       fileInput.addEventListener('change', () => {
         if (fileInput.files && fileInput.files[0]) handleFileSelect(fileInput.files[0]);
       });
@@ -317,6 +337,7 @@
 
     if (clearBtn) {
       clearBtn.addEventListener('click', () => {
+        currentBatch = null;
         textInput.value = '';
         selectedImageBase64 = null;
         if (fileInput) fileInput.value = '';

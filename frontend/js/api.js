@@ -11,6 +11,10 @@
     if (typeof global.SORTIQ_API_BASE === 'string' && global.SORTIQ_API_BASE.trim()) {
       return global.SORTIQ_API_BASE.trim().replace(/\/+$/, '');
     }
+    const host = global.location && global.location.hostname;
+    if (host === 'localhost') return 'http://localhost:8000';
+    if (host === '127.0.0.1' || !host) return 'http://127.0.0.1:8000';
+
     if (typeof document !== 'undefined' && document.querySelector) {
       const meta = document.querySelector('meta[name="sortiq-api-base"]');
       const metaBase = meta && meta.getAttribute('content');
@@ -18,9 +22,6 @@
         return metaBase.trim().replace(/\/+$/, '');
       }
     }
-    const host = global.location && global.location.hostname;
-    if (host === 'localhost') return 'http://localhost:8000';
-    if (host === '127.0.0.1' || !host) return 'http://127.0.0.1:8000';
     return '';
   }
 

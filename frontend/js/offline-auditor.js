@@ -91,7 +91,7 @@
       const { slug, spec } = resolveMaterialSpec(rawSlug, resolvedCityId);
 
       let weightG = Number(entry.weight_g);
-      if (!Number.isFinite(weightG) || weightG <= 0) {
+      if (entry.weight_g === null || entry.weight_g === undefined || entry.weight_g === '' || !Number.isFinite(weightG)) {
         weightG = Number(spec.default_weight_g || 50);
       }
       weightG = Math.round(Math.min(20000, Math.max(5, weightG)) * 100) / 100;
@@ -124,7 +124,7 @@
         bin_label,
         bin_weights: binWeights,
         contamination_risk: risk,
-        contamination_reason: String(entry.contamination_reason || '').trim().slice(0, 320) || spec.default_reason,
+        contamination_reason: (spec.city_overrides && spec.city_overrides[resolvedCityId] && spec.city_overrides[resolvedCityId].reason) || String(entry.contamination_reason || '').trim().slice(0, 320) || spec.default_reason,
         prep_steps: Array.isArray(spec.prep_steps) ? [...spec.prep_steps] : [],
         weight_g: weightG,
         diverted_g: divertedG,

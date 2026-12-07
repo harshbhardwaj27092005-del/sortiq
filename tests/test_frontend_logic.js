@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, '..');
 const FRONTEND = path.join(ROOT, 'frontend');
 const rulesJson = JSON.parse(fs.readFileSync(path.join(FRONTEND, 'data', 'offline_rules.json'), 'utf8'));
 
-function loadSortIQModules(fetchImpl) {
+function loadSortIQModules(fetchImpl, optsHost) {
   const storage = new Map();
   const win = {
     SortIQ: {},
@@ -18,7 +18,7 @@ function loadSortIQModules(fetchImpl) {
       setItem: (k, v) => storage.set(k, String(v)),
       removeItem: (k) => storage.delete(k)
     },
-    location: { hostname: '127.0.0.1', protocol: 'http:' },
+    location: { hostname: optsHost || '127.0.0.1', protocol: 'http:' },
     fetch: fetchImpl || (async () => { throw new Error('Network disabled in unit test'); }),
     AbortController,
     setTimeout,
@@ -95,6 +95,19 @@ async function runTests() {
   };
   const csv = SortIQ.db.exportLedgerCsv([evilAudit]);
   assert(csv.includes('"\'=CMD(""calc""), ""Pizza"""'), 'CSV must neutralize formula prefix and escape quotes: ' + csv);
+
+  // 3B. Leading-whitespace CSV injection & duplicate ID dedup in localStorage fallback
+  const wsEvil = { ...evilAudit, id: 'dup_1', items: [{ ...evilAudit.items[0], name: '  =HYPERLINK("x")' }] };
+  const wsCsv = SortIQ.db.exportLedgerCsv([wsEvil]);
+  assert(wsCsv.includes('"\'  =HYPERLINK'), 'CSV must neutralize whitespace-prefixed formulas: ' + wsCsv);
+  await SortIQ.db.logAudit(wsEvil);
+  await SortIQ.db.logAudit(wsEvil);
+  const stored = await SortIQ.db.listAudits();
+  assert.strictEqual(stored.filter((r) => r.id === 'dup_1').length, 1, 'Duplicate IDs must not accumulate in fallback store');
+
+  // 3C. Localhost must resolve to local :8000 even if meta tag points to Render
+  const localWin = loadSortIQModules(null, 'localhost');
+  assert.strictEqual(localWin.api.resolveApiBase(), 'http://localhost:8000', 'localhost must resolve locally before Render meta tag');
 
   // 4. Pickup / Kabadi Manifest text slip formatting
   const slip = SortIQ.db.buildPickupManifestText([evilAudit], 'Campus / Hostel (4-Stream)');
