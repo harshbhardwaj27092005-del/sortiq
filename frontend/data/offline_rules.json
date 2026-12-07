@@ -1,0 +1,288 @@
+{
+  "cities": {
+    "campus_hostel": {
+      "id": "campus_hostel",
+      "name": "Campus / Hostel (4-Stream)",
+      "region": "University & PG Hostels",
+      "bins": {
+        "dry": { "label": "Blue Dry Recycling", "color": "blue" },
+        "wet": { "label": "Green Wet / Mess Compost", "color": "green" },
+        "ewaste": { "label": "Purple E-Waste Drop Box", "color": "purple" },
+        "landfill": { "label": "Black Reject / Sanitary", "color": "red" }
+      }
+    },
+    "delhi_mcd": {
+      "id": "delhi_mcd",
+      "name": "Delhi (MCD Blue / Green)",
+      "region": "New Delhi, IN",
+      "bins": {
+        "dry": { "label": "Blue Dry Recyclables Bin", "color": "blue" },
+        "wet": { "label": "Green Wet Compost Bin", "color": "green" },
+        "ewaste": { "label": "Authorised E-Waste Drop", "color": "purple" },
+        "landfill": { "label": "Black / Domestic Reject Bin", "color": "red" }
+      }
+    },
+    "bengaluru_bbmp": {
+      "id": "bengaluru_bbmp",
+      "name": "Bengaluru (BBMP 2-Bin 1-Bag)",
+      "region": "Bengaluru, IN",
+      "bins": {
+        "dry": { "label": "White/Blue Dry Waste Bag", "color": "blue" },
+        "wet": { "label": "Green Wet Kitchen Bin", "color": "green" },
+        "ewaste": { "label": "BBMP E-Waste Center", "color": "purple" },
+        "landfill": { "label": "Red Sanitary / Reject Bin", "color": "red" }
+      }
+    },
+    "mumbai_bmc": {
+      "id": "mumbai_bmc",
+      "name": "Mumbai (BMC Wet & Dry)",
+      "region": "Mumbai, IN",
+      "bins": {
+        "dry": { "label": "Blue Dry Waste Bin", "color": "blue" },
+        "wet": { "label": "Green Wet Waste Bin", "color": "green" },
+        "ewaste": { "label": "BMC E-Waste Collection", "color": "purple" },
+        "landfill": { "label": "Residual / Reject Bin", "color": "red" }
+      }
+    },
+    "sf_recology": {
+      "id": "sf_recology",
+      "name": "San Francisco / US EPA (3-Bin)",
+      "region": "United States",
+      "bins": {
+        "dry": { "label": "Blue Curbside Recycling", "color": "blue" },
+        "wet": { "label": "Green Organics Compost", "color": "green" },
+        "ewaste": { "label": "Hazardous / E-Waste Drop", "color": "purple" },
+        "landfill": { "label": "Black Landfill Bin", "color": "red" }
+      }
+    }
+  },
+  "materials": {
+    "paper_clean": {
+      "label": "Clean Dry Paper / Newspaper / Notebook",
+      "default_weight_g": 45,
+      "co2e_kg_per_kg": 0.90,
+      "default_contamination_risk": "none",
+      "default_reason": "Clean dry paper fibers recycle cleanly without contaminating pulp.",
+      "split_targets": { "dry": 1.0 },
+      "prep_steps": ["Keep paper dry and flat", "Remove plastic spiral binding if present"]
+    },
+    "cardboard_clean": {
+      "label": "Clean Corrugated Cardboard / Delivery Box",
+      "default_weight_g": 180,
+      "co2e_kg_per_kg": 0.95,
+      "default_contamination_risk": "low",
+      "default_reason": "Clean cardboard is high-value dry recycling; bulky boxes waste bin space if unflattened.",
+      "split_targets": { "dry": 1.0 },
+      "prep_steps": ["Flatten box completely", "Peel off heavy plastic shipping tape"]
+    },
+    "cardboard_greasy_mixed": {
+      "label": "Greasy Pizza Box / Food-Stained Cardboard",
+      "default_weight_g": 220,
+      "co2e_kg_per_kg": 0.78,
+      "default_contamination_risk": "high",
+      "default_reason": "Oil and cheese soaked into cardboard ruins entire dry paper recycling bales.",
+      "split_targets": { "dry": 0.5, "wet": 0.5 },
+      "prep_steps": ["Tear off the clean top lid for Dry Recycling", "Place the greasy bottom half in Wet/Compost"]
+    },
+    "plastic_pet": {
+      "label": "PET Plastic Bottle / Jar (#1)",
+      "default_weight_g": 28,
+      "co2e_kg_per_kg": 1.50,
+      "default_contamination_risk": "low",
+      "default_reason": "Leftover liquid inside bottles leaks onto paper waste in dry bins.",
+      "split_targets": { "dry": 1.0 },
+      "prep_steps": ["Empty liquid and quick-rinse", "Crush bottle and keep cap twisted back on"]
+    },
+    "plastic_hdpe": {
+      "label": "HDPE Rigid Container / Shampoo & Milk Jug (#2)",
+      "default_weight_g": 65,
+      "co2e_kg_per_kg": 1.40,
+      "default_contamination_risk": "medium",
+      "default_reason": "Thick detergent or dairy residue creates odor and downgrades plastic flake quality.",
+      "split_targets": { "dry": 1.0 },
+      "prep_steps": ["Rinse out soap or milk residue", "Keep cap on and let drip dry before tossing"]
+    },
+    "plastic_mlp_film": {
+      "label": "Multi-Layer Chip Packet / Wrapper (MLP)",
+      "default_weight_g": 12,
+      "co2e_kg_per_kg": 0.85,
+      "default_contamination_risk": "medium",
+      "default_reason": "Foil-lined multi-layer snack packets jam mechanical shredders unless sent to clean dry RDF or landfill.",
+      "split_targets": { "dry": 1.0 },
+      "city_overrides": {
+        "sf_recology": {
+          "split_targets": { "landfill": 1.0 },
+          "reason": "Curbside US MRF sorters reject thin multi-layer film/chip bags."
+        }
+      },
+      "prep_steps": ["Shake out all crumbs and wipe grease", "Keep clean and dry for dry-waste RDF recovery (or Landfill in US curbside)"]
+    },
+    "plastic_contaminated": {
+      "label": "Unwashed Oily Takeout Box / Dirty Plastic",
+      "default_weight_g": 42,
+      "co2e_kg_per_kg": 0.0,
+      "default_contamination_risk": "high",
+      "default_reason": "Heavy curry/oil film on plastic contaminates dry recyclables and causes batch rejection.",
+      "split_targets": { "landfill": 1.0 },
+      "prep_steps": ["Scrape food scraps into Wet bin", "Only move to Dry Recycling if washed clean with soap and dried"]
+    },
+    "coffee_cup_lined": {
+      "label": "Plastic-Lined Paper Coffee Cup + Sleeve",
+      "default_weight_g": 24,
+      "co2e_kg_per_kg": 0.90,
+      "default_contamination_risk": "high",
+      "default_reason": "Most takeaway paper cups have a hidden polyethylene plastic inner lining that blocks paper pulping.",
+      "split_targets": { "dry": 0.15, "landfill": 0.85 },
+      "prep_steps": ["Slide off the dry cardboard sleeve for Dry Recycling", "Place the PE-lined cup body in Reject/Landfill (and rinse plastic lid if #5 PP)"]
+    },
+    "tetra_pak": {
+      "label": "Tetra Pak Juice / Milk Carton",
+      "default_weight_g": 34,
+      "co2e_kg_per_kg": 1.10,
+      "default_contamination_risk": "medium",
+      "default_reason": "Residual milk/juice ferments quickly and spoils dry paper bundles.",
+      "split_targets": { "dry": 1.0 },
+      "prep_steps": ["Empty completely and rinse once with water", "Flatten corners and tuck cap back on for Dry Recycling"]
+    },
+    "glass_clean": {
+      "label": "Glass Bottle / Jar",
+      "default_weight_g": 260,
+      "co2e_kg_per_kg": 0.35,
+      "default_contamination_risk": "low",
+      "default_reason": "Intact rinsed glass recycles infinitely; broken shards risk worker injury.",
+      "split_targets": { "dry": 1.0 },
+      "prep_steps": ["Rinse jar and place metal lid separately in Dry bin", "Wrap broken glass in thick paper before Reject disposal"]
+    },
+    "metal_aluminum": {
+      "label": "Aluminum Beverage Can / Clean Foil Tray",
+      "default_weight_g": 16,
+      "co2e_kg_per_kg": 9.10,
+      "default_contamination_risk": "low",
+      "default_reason": "Aluminum saves ~95% energy vs virgin smelting; heavy food on foil lowers recovery.",
+      "split_targets": { "dry": 1.0 },
+      "prep_steps": ["Empty liquid from can", "Ball clean aluminum foil into a golf-ball size before Dry Recycling"]
+    },
+    "metal_steel": {
+      "label": "Tin / Steel Food Can",
+      "default_weight_g": 70,
+      "co2e_kg_per_kg": 1.80,
+      "default_contamination_risk": "low",
+      "default_reason": "Steel cans are magnetically recovered cleanly when rinsed free of food residue.",
+      "split_targets": { "dry": 1.0 },
+      "prep_steps": ["Quick-rinse food residue", "Tuck sharp lid inside the can carefully"]
+    },
+    "food_organic": {
+      "label": "Food Scraps / Fruit Peels / Tea Leaves",
+      "default_weight_g": 250,
+      "co2e_kg_per_kg": 0.65,
+      "default_contamination_risk": "low",
+      "default_reason": "Food waste buried in landfill generates potent methane gas; composting turns it into soil.",
+      "split_targets": { "wet": 1.0 },
+      "prep_steps": ["Drain excess liquids/gravy", "Remove plastic wrappers, rubber bands, and cutlery before Wet/Compost bin"]
+    },
+    "garden_green": {
+      "label": "Dry Leaves / Twigs / Flowers",
+      "default_weight_g": 300,
+      "co2e_kg_per_kg": 0.55,
+      "default_contamination_risk": "none",
+      "default_reason": "Garden greens balance carbon/nitrogen inside municipal compost pits.",
+      "split_targets": { "wet": 1.0 },
+      "prep_steps": ["Keep free of plastic bags and pet waste", "Place loose into Green Wet / Compost bin"]
+    },
+    "ewaste_battery": {
+      "label": "Lithium Battery / Power Bank / AA Cell",
+      "default_weight_g": 180,
+      "co2e_kg_per_kg": 4.50,
+      "default_contamination_risk": "high",
+      "default_reason": "Crushed lithium batteries spark thermal runaway fires inside garbage compactors.",
+      "split_targets": { "ewaste": 1.0 },
+      "prep_steps": ["NEVER put in regular Dry or Wet bins", "Tape battery terminals with clear tape and drop in Authorised E-Waste box"]
+    },
+    "ewaste_charger_cable": {
+      "label": "USB Cable / Earphones / Phone Charger",
+      "default_weight_g": 90,
+      "co2e_kg_per_kg": 3.80,
+      "default_contamination_risk": "high",
+      "default_reason": "Cables wrap around automated recycling sorting rollers ('tanglers') and contain recoverable copper.",
+      "split_targets": { "ewaste": 1.0 },
+      "prep_steps": ["Coil cable neatly (do not cut plugs)", "Drop in E-Waste collection bin for copper & solder recovery"]
+    },
+    "ewaste_appliance": {
+      "label": "Broken Small Electronics / Keyboard / Bulb / PCB",
+      "default_weight_g": 650,
+      "co2e_kg_per_kg": 4.20,
+      "default_contamination_risk": "high",
+      "default_reason": "Electronic boards contain lead/mercury hazards plus high-value gold and copper metals.",
+      "split_targets": { "ewaste": 1.0 },
+      "prep_steps": ["Remove removable AA/lithium batteries separately", "Hand over at campus/municipal E-Waste drop-off"]
+    },
+    "blister_pack": {
+      "label": "Medicine Blister Pack (Foil + PVC)",
+      "default_weight_g": 8,
+      "co2e_kg_per_kg": 0.0,
+      "default_contamination_risk": "medium",
+      "default_reason": "Fused PVC plastic and aluminum foil cannot be separated by normal dry recycling plants.",
+      "split_targets": { "landfill": 1.0 },
+      "prep_steps": ["Ensure all expired tablets are popped out", "Dispose empty pack in Reject/Landfill unless a pharmacy take-back exists"]
+    },
+    "textile_wearable": {
+      "label": "Clean Old Clothes / Shoes / Cloth Bag",
+      "default_weight_g": 320,
+      "co2e_kg_per_kg": 3.60,
+      "default_contamination_risk": "medium",
+      "default_reason": "Loose fabric tangles MRF sorting belts; clean textiles belong in reuse/donation streams.",
+      "split_targets": { "dry": 1.0 },
+      "prep_steps": ["Wash and dry thoroughly", "Bag separately for textile recycling / campus donation drive rather than loose wet trash"]
+    },
+    "sanitary_medical": {
+      "label": "Diaper / Sanitary Napkin / Used Bandage / Mask",
+      "default_weight_g": 100,
+      "co2e_kg_per_kg": 0.0,
+      "default_contamination_risk": "high",
+      "default_reason": "Bio-hazardous sanitary waste endangers sanitation workers and cannot enter wet or dry recycling.",
+      "split_targets": { "landfill": 1.0 },
+      "prep_steps": ["Wrap securely in newspaper", "Mark with a red dot/cross for Domestic Hazardous / Red Sanitary bin"]
+    },
+    "styrofoam_eps": {
+      "label": "Thermocol / Styrofoam Packaging / Foam Cup",
+      "default_weight_g": 35,
+      "co2e_kg_per_kg": 0.0,
+      "default_contamination_risk": "medium",
+      "default_reason": "Expanded polystyrene (EPS #6) crumbles into microplastics and is rejected by standard recyclers.",
+      "split_targets": { "landfill": 1.0 },
+      "prep_steps": ["Do not put in Dry Recycling bin", "Reuse intact foam blocks for shipping or place in Reject/Landfill"]
+    },
+    "unknown_residual": {
+      "label": "Composite / Unidentified Residual Item",
+      "default_weight_g": 50,
+      "co2e_kg_per_kg": 0.0,
+      "default_contamination_risk": "medium",
+      "default_reason": "Uncertain multi-material item — keeping it out of recycling prevents wish-cycling contamination.",
+      "split_targets": { "landfill": 1.0 },
+      "prep_steps": ["Check packaging for resin code (#1–#7) or local drop-off label", "When in doubt, place in Reject/Landfill to protect clean recycling batches"]
+    }
+  },
+  "keyword_rules": [
+    { "patterns": ["pizza box", "greasy box", "greasy cardboard", "stained cardboard"], "material_key": "cardboard_greasy_mixed", "risk": "high", "reason": "Grease on bottom ruins dry cardboard recycling; clean lid can be recycled." },
+    { "patterns": ["coffee cup", "paper cup", "chai cup", "tea cup", "disposable cup", "starbucks cup"], "material_key": "coffee_cup_lined", "risk": "high", "reason": "PE plastic inner coating prevents standard paper pulping." },
+    { "patterns": ["tetra pak", "tetrapak", "juice carton", "milk carton", "frooti pack", "amul carton"], "material_key": "tetra_pak", "risk": "medium", "reason": "Residual sugary liquid spoils dry paper; rinse and flatten first." },
+    { "patterns": ["power bank", "lithium", "li-ion", "swollen battery", "aa battery", "battery", "cell"], "material_key": "ewaste_battery", "risk": "high", "reason": "Batteries catch fire inside compactor trucks and leach heavy metals." },
+    { "patterns": ["usb cable", "charger", "charging cable", "earphone", "headphone", "adapter", "hdmi"], "material_key": "ewaste_charger_cable", "risk": "high", "reason": "Cables tangle recycling rollers and require copper e-waste recovery." },
+    { "patterns": ["keyboard", "mouse", "laptop", "phone", "pcb", "circuit", "led bulb", "cfl", "router", "e-waste", "ewaste"], "material_key": "ewaste_appliance", "risk": "high", "reason": "Contains hazardous electronics materials and recoverable precious metals." },
+    { "patterns": ["chip packet", "chips bag", "wrapper", "kurkure", "lays", "biscuit wrapper", "noodle packet", "sachet", "foil packet"], "material_key": "plastic_mlp_film", "risk": "medium", "reason": "Multi-layer metallized plastic film needs clean dry RDF handling or landfill." },
+    { "patterns": ["blister pack", "tablet strip", "medicine strip", "pill pack"], "material_key": "blister_pack", "risk": "medium", "reason": "Fused PVC and foil cannot be separated in curbside dry recycling." },
+    { "patterns": ["sanitary", "diaper", "napkin", "pad", "bandage", "syringe", "mask", "tissue soiled", "used tissue"], "material_key": "sanitary_medical", "risk": "high", "reason": "Biomedical / sanitary waste poses biohazard risk to sorting workers." },
+    { "patterns": ["thermocol", "styrofoam", "foam cup", "foam plate", "packing foam"], "material_key": "styrofoam_eps", "risk": "medium", "reason": "EPS foam breaks into microplastics and is excluded from standard dry bins." },
+    { "patterns": ["oily container", "greasy plastic", "dirty container", "takeout box", "curry box", "unwashed plastic"], "material_key": "plastic_contaminated", "risk": "high", "reason": "Oil and gravy residue contaminates plastic bales unless washed cleanly." },
+    { "patterns": ["pet bottle", "water bottle", "soda bottle", "plastic bottle", "coke bottle", "bisleri"], "material_key": "plastic_pet", "risk": "low", "reason": "Empty and crush #1 PET bottle with cap attached for clean dry recycling." },
+    { "patterns": ["shampoo bottle", "milk jug", "detergent bottle", "hdpe"], "material_key": "plastic_hdpe", "risk": "medium", "reason": "Rinse soap or dairy residue so #2 HDPE recycles cleanly." },
+    { "patterns": ["aluminum can", "aluminium can", "soda can", "coke can", "beer can", "tin foil", "aluminum foil"], "material_key": "metal_aluminum", "risk": "low", "reason": "Aluminum cans retain high value and cut virgin smelting emissions by ~95%." },
+    { "patterns": ["tin can", "steel can", "food can", "metal lid"], "material_key": "metal_steel", "risk": "low", "reason": "Rinse food residue so steel cans recover magnetically." },
+    { "patterns": ["glass bottle", "glass jar", "jam jar", "sauce bottle", "wine bottle"], "material_key": "glass_clean", "risk": "low", "reason": "Rinse glass bottles cleanly; keep intact for dry recycling." },
+    { "patterns": ["cardboard", "amazon box", "flipkart box", "shipping box", "carton box"], "material_key": "cardboard_clean", "risk": "low", "reason": "Flatten clean cardboard boxes and remove bulky plastic tape." },
+    { "patterns": ["newspaper", "notebook", "a4 paper", "office paper", "exam paper", "receipt", "paper"], "material_key": "paper_clean", "risk": "none", "reason": "Clean dry paper recycles into fresh pulp." },
+    { "patterns": ["banana peel", "fruit peel", "vegetable peel", "food waste", "leftover food", "mess food", "tea leaves", "coffee grounds", "egg shell"], "material_key": "food_organic", "risk": "low", "reason": "Diverting food organics prevents landfill methane and produces rich compost." },
+    { "patterns": ["leaves", "dry leaves", "flowers", "twigs", "grass", "garden waste"], "material_key": "garden_green", "risk": "none", "reason": "Yard and green organic waste composts cleanly in wet streams." },
+    { "patterns": ["old clothes", "t-shirt", "jeans", "cloth bag", "shoes", "textile", "fabric"], "material_key": "textile_wearable", "risk": "medium", "reason": "Textiles jam MRF sorting belts; bag cleanly for reuse/textile recycling." }
+  ]
+}

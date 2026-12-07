@@ -1,0 +1,89 @@
+:root {
+  --bg-app: #0D1318;
+  --bg-surface: #141D24;
+  --bg-elevated: #1A2630;
+  --bg-code: #090E12;
+  --bg-chrome: rgba(13, 19, 24, 0.9);
+  --border-default: #263544;
+  --border-strong: #374D61;
+
+  --text-heading: #F8FAFC;
+  --text-primary: #E2E8F0;
+  --text-muted: #94A3B8;
+
+  --accent-emerald: #22C55E;
+  --accent-emerald-hover: #16A34A;
+  --accent-emerald-soft: rgba(34, 197, 94, 0.14);
+  --accent-emerald-text: #86EFAC;
+
+  --bin-dry: #38BDF8;
+  --bin-dry-soft: rgba(56, 189, 248, 0.14);
+  --bin-dry-text: #7DD3FC;
+
+  --bin-wet: #22C55E;
+  --bin-wet-soft: rgba(34, 197, 94, 0.14);
+  --bin-wet-text: #86EFAC;
+
+  --bin-ewaste: #A78BFA;
+  --bin-ewaste-soft: rgba(167, 139, 250, 0.15);
+  --bin-ewaste-text: #DDD6FE;
+
+  --bin-landfill: #F87171;
+  --bin-landfill-soft: rgba(248, 113, 113, 0.14);
+  --bin-landfill-text: #FCA5A5;
+
+  --bin-split: #F59E0B;
+  --bin-split-soft: rgba(245, 158, 11, 0.16);
+  --bin-split-text: #FCD34D;
+
+  --font-heading: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --radius-card: 16px;
+  --radius-btn: 12px;
+  --radius-pill: 999px;
+  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.25);
+  --focus-ring: 2px solid #22C55E;
+}
+
+[data-theme="light"] {
+  --bg-app: #F3F7F4;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #EAF1EC;
+  --bg-code: #F8FAFC;
+  --bg-chrome: rgba(243, 247, 244, 0.92);
+  --border-default: #CBD5E1;
+  --border-strong: #94A3B8;
+
+  --text-heading: #0F172A;
+  --text-primary: #1E293B;
+  --text-muted: #475569;
+
+  --accent-emerald: #16A34A;
+  --accent-emerald-hover: #15803D;
+  --accent-emerald-soft: #DCFCE7;
+  --accent-emerald-text: #14532D;
+
+  --bin-dry: #0284C7;
+  --bin-dry-soft: #E0F2FE;
+  --bin-dry-text: #075985;
+
+  --bin-wet: #16A34A;
+  --bin-wet-soft: #DCFCE7;
+  --bin-wet-text: #14532D;
+
+  --bin-ewaste: #7C3AED;
+  --bin-ewaste-soft: #EDE9FE;
+  --bin-ewaste-text: #4C1D95;
+
+  --bin-landfill: #DC2626;
+  --bin-landfill-soft: #FEE2E2;
+  --bin-landfill-text: #991B1B;
+
+  --bin-split: #D97706;
+  --bin-split-soft: #FEF3C7;
+  --bin-split-text: #92400E;
+
+  --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.08);
+}

@@ -1,0 +1,17 @@
+{
+  "name": "SortIQ — AI Waste Contamination Auditor",
+  "short_name": "SortIQ",
+  "description": "Detect waste contamination traps, match city-specific bin rules, and measure landfill diversion & CO2e saved.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0D1318",
+  "theme_color": "#0D1318",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

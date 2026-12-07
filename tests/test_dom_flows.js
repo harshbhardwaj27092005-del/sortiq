@@ -1,0 +1,185 @@
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+const FRONTEND = path.join(ROOT, 'frontend');
+
+function makeNode(tag, id) {
+  const listeners = {};
+  const attrs = {};
+  const classes = new Set();
+  const node = {
+    tagName: String(tag || 'DIV').toUpperCase(),
+    id: id || '',
+    value: '',
+    textContent: '',
+    hidden: false,
+    disabled: false,
+    className: '',
+    children: [],
+    parentNode: null,
+    style: {},
+    files: [],
+    dataset: {},
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : f ? classes.add(c) : classes.delete(c)),
+      contains: (c) => classes.has(c)
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return attrs[k] !== undefined ? attrs[k] : null; },
+    appendChild(ch) { ch.parentNode = node; node.children.push(ch); return ch; },
+    addEventListener(type, fn) { listeners[type] = listeners[type] || []; listeners[type].push(fn); },
+    dispatchEvent(evt) { (listeners[evt.type] || []).forEach((fn) => fn(evt)); },
+    click() { this.dispatchEvent({ type: 'click', preventDefault() {} }); },
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (el) => {
+        for (const c of el.children || []) {
+          if (sel.startsWith('.') && ((c.className || '').split(/\s+/).includes(sel.slice(1)) || c.classList.contains(sel.slice(1)))) out.push(c);
+          else if (c.tagName.toLowerCase() === sel.toLowerCase()) out.push(c);
+          walk(c);
+        }
+      };
+      walk(node);
+      return out;
+    }
+  };
+  return node;
+}
+
+function collectText(el) {
+  if (!el) return '';
+  return `${el.textContent || ''} ${(el.children || []).map(collectText).join(' ')}`.trim();
+}
+
+async function runDomTests() {
+  const html = fs.readFileSync(path.join(FRONTEND, 'index.html'), 'utf8');
+  const idMatches = [...html.matchAll(/id="([a-zA-Z0-9_-]+)"/g)].map((m) => m[1]);
+  const byId = {};
+  for (const id of idMatches) {
+    byId[id] = makeNode('div', id);
+  }
+
+  const views = [
+    Object.assign(makeNode('section', ''), { dataset: { view: 'scan' }, getAttribute: (k) => (k === 'data-view' ? 'scan' : null) }),
+    Object.assign(makeNode('section', ''), { dataset: { view: 'rules' }, getAttribute: (k) => (k === 'data-view' ? 'rules' : null) }),
+    Object.assign(makeNode('section', ''), { dataset: { view: 'impact' }, getAttribute: (k) => (k === 'data-view' ? 'impact' : null) }),
+    Object.assign(makeNode('section', ''), { dataset: { view: 'quiz' }, getAttribute: (k) => (k === 'data-view' ? 'quiz' : null) })
+  ];
+  const navLinks = ['scan', 'rules', 'impact', 'quiz'].map((v) =>
+    Object.assign(makeNode('a', ''), {
+      getAttribute: (k) => (k === 'data-route' ? v : null)
+    })
+  );
+
+  const rulesJson = JSON.parse(fs.readFileSync(path.join(FRONTEND, 'data', 'offline_rules.json'), 'utf8'));
+  const storage = new Map();
+  const win = {
+    SortIQ: {},
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v))
+    },
+    location: { hash: '#scan', hostname: '127.0.0.1', protocol: 'http:' },
+    addEventListener: () => {},
+    navigator: { clipboard: { writeText: async () => {} } },
+    Blob: class Blob { constructor(p) { this.parts = p; } },
+    URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
+    fetch: async (url) => {
+      if (String(url).includes('offline_rules.json')) {
+        return { ok: true, json: async () => rulesJson };
+      }
+      throw new Error('Offline in DOM test');
+    },
+    AbortController,
+    setTimeout,
+    clearTimeout
+  };
+
+  const doc = {
+    documentElement: {
+      attrs: {},
+      setAttribute(k, v) { this.attrs[k] = v; },
+      getAttribute(k) { return this.attrs[k] || 'dark'; }
+    },
+    getElementById: (id) => byId[id] || null,
+    createElement: (tag) => makeNode(tag, ''),
+    createElementNS: (_ns, tag) => makeNode(tag, ''),
+    body: makeNode('body', ''),
+    querySelector: (sel) => {
+      if (sel === 'meta[name="sortiq-api-base"]') return { getAttribute: () => 'http://127.0.0.1:8000' };
+      return null;
+    },
+    querySelectorAll: (sel) => {
+      if (sel === '[data-view]') return views;
+      if (sel === '[data-route]') return navLinks;
+      return [];
+    }
+  };
+
+  const scripts = [
+    'state.js',
+    'offline-auditor.js',
+    'db.js',
+    'api.js',
+    'scanner.js',
+    'rules.js',
+    'impact.js',
+    'quiz.js',
+    'app.js'
+  ];
+
+  for (const s of scripts) {
+    const code = fs.readFileSync(path.join(FRONTEND, 'js', s), 'utf8');
+    vm.runInNewContext(code, {
+      window: win,
+      document: doc,
+      localStorage: win.localStorage,
+      navigator: win.navigator,
+      fetch: win.fetch,
+      Blob: win.Blob,
+      URL: win.URL,
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      indexedDB: undefined
+    });
+  }
+
+  win.SortIQ.offlineAuditor.setRulesData(rulesJson);
+  await win.SortIQ.initAll();
+
+  // Trigger audit via offline text fallback
+  byId['scan-text-input'].value = 'greasy pizza box, swollen battery, coffee cup';
+  await win.SortIQ.scanner.runAudit();
+
+  assert.strictEqual(byId['scan-results-wrap'].hidden, false, 'Results wrap must be visible after audit');
+  assert.strictEqual(byId['scan-items-list'].children.length, 3, 'Must render 3 audited item cards');
+  assert(collectText(byId['scan-items-list']).includes('Pizza Box') || collectText(byId['scan-items-list']).includes('pizza box'));
+
+  // Log batch to Impact Ledger
+  await win.SortIQ.scanner.logCurrentBatch();
+  await win.SortIQ.impact.refresh();
+  const ledgerText = collectText(byId['impact-history-list']);
+  assert(ledgerText.includes('3 items') || ledgerText.includes('Campus / Hostel'), 'Impact ledger must show logged batch');
+
+  // Rules view renders 22 material entries
+  win.SortIQ.rules.refresh();
+  assert(byId['rules-items-list'].children.length >= 20, 'Rules explorer must render materials');
+
+  // Quiz renders question & answers cleanly
+  assert(collectText(byId['quiz-question']).length > 10, 'Quiz question must render');
+
+  console.log('ALL_DOM_FLOW_TESTS_PASSED');
+}
+
+runDomTests().catch((err) => {
+  console.error('DOM_FLOW_TEST_FAILED:', err);
+  process.exit(1);
+});

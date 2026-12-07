@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0D1318">
+  <meta name="sortiq-api-base" content="https://sortiq-api.onrender.com">
+  <meta name="description" content="SortIQ — AI Waste Contamination Auditor, City-Rule Matcher, and Measurable Diversion Telemetry PWA.">
+  <title>SortIQ — Rethinking Waste Contamination &amp; Diversion</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/variables.css">
+  <link rel="stylesheet" href="./css/styles.css">
+
+  <script defer src="./js/state.js"></script>
+  <script defer src="./js/offline-auditor.js"></script>
+  <script defer src="./js/db.js"></script>
+  <script defer src="./js/api.js"></script>
+  <script defer src="./js/scanner.js"></script>
+  <script defer src="./js/rules.js"></script>
+  <script defer src="./js/impact.js"></script>
+  <script defer src="./js/quiz.js"></script>
+  <script defer src="./js/app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <a href="#scan" class="brand" data-route="scan">
+        <img src="./assets/icon.svg" alt="" class="brand__logo">
+        <span class="brand__title">SortIQ</span>
+        <span class="brand__tag">Waste Auditor</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <a href="#scan" class="nav-link nav-link--active" data-route="scan">Scan &amp; Audit</a>
+        <a href="#rules" class="nav-link" data-route="rules">City Rules</a>
+        <a href="#impact" class="nav-link" data-route="impact">Impact Ledger</a>
+        <a href="#quiz" class="nav-link" data-route="quiz">Trap Quiz</a>
+      </nav>
+
+      <div class="header-controls">
+        <label for="global-city-select" class="sr-only">Active city rule pack</label>
+        <select id="global-city-select" class="select-input city-select" aria-label="Active city rule pack">
+          <option value="campus_hostel">Campus / Hostel (4-Stream)</option>
+          <option value="delhi_mcd">Delhi (MCD Blue / Green)</option>
+          <option value="bengaluru_bbmp">Bengaluru (BBMP 2-Bin 1-Bag)</option>
+          <option value="mumbai_bmc">Mumbai (BMC Wet &amp; Dry)</option>
+          <option value="sf_recology">San Francisco / US EPA (3-Bin)</option>
+        </select>
+        <button type="button" id="theme-toggle-btn" class="btn btn--secondary btn--sm">Light</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- VIEW 1: SCAN & CONTAMINATION AUDIT -->
+    <section class="view-panel" data-view="scan" aria-labelledby="scan-heading">
+      <div class="scanner-grid">
+        <div class="card">
+          <h1 id="scan-heading">Stop Contamination Before the Bin</h1>
+          <p class="text-muted">Upload a photo or list multiple waste items. SortIQ detects grease/lining/e-waste hazards, applies your selected city rules, and calculates diverted grams &amp; CO₂e saved.</p>
+
+          <div id="scan-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload or take photo of waste items">
+            <strong>Tap to Take Photo or Upload Image</strong>
+            <span class="text-muted">JPEG / PNG / WebP — compressed locally before upload</span>
+            <input type="file" id="scan-file-input" accept="image/*" capture="environment" hidden>
+          </div>
+
+          <div id="scan-photo-wrap" class="photo-preview-wrap" hidden>
+            <img id="scan-photo-img" class="photo-preview-img" alt="Selected waste item preview">
+            <div class="action-row" style="padding: 8px; background: var(--bg-surface); margin-top: 0;">
+              <button type="button" id="scan-photo-remove-btn" class="btn btn--secondary btn--sm">Remove Photo</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="scan-text-input" class="field-label">Items or Photo Note (multi-item comma separated)</label>
+            <textarea id="scan-text-input" class="textarea-input" placeholder="e.g., greasy pizza box, pet bottle, coffee cup, old usb cable"></textarea>
+          </div>
+
+          <div class="chip-bar" aria-label="Quick sample batches">
+            <button type="button" class="chip-btn" data-sample="greasy pizza box, empty pet bottle, paper coffee cup">Sample: Campus Lunch</button>
+            <button type="button" class="chip-btn" data-sample="swollen battery, usb cable, aluminum can, banana peel">Sample: Hostel Cleanout</button>
+            <button type="button" class="chip-btn" data-sample="tetra pak juice carton, glass jar, chip packet">Sample: Mixed Dry Traps</button>
+          </div>
+
+          <div id="scan-offline-chips" class="feedback-banner feedback-banner--warning" hidden>
+            <div>
+              <strong>Image-only offline fallback:</strong> Tap an item or type 2 words above for instant offline rules:
+              <div class="chip-bar">
+                <button type="button" class="chip-btn" data-fallback-text="greasy pizza box">Pizza Box</button>
+                <button type="button" class="chip-btn" data-fallback-text="pet bottle">PET Bottle</button>
+                <button type="button" class="chip-btn" data-fallback-text="coffee cup">Coffee Cup</button>
+                <button type="button" class="chip-btn" data-fallback-text="usb cable">USB Cable</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="scan-feedback" class="feedback-banner" role="status" aria-live="polite" hidden>
+            <span id="scan-feedback-text"></span>
+            <button type="button" id="scan-retry-btn" class="btn btn--secondary btn--sm" hidden>Retry AI</button>
+          </div>
+
+          <div class="action-row">
+            <button type="button" id="scan-submit-btn" class="btn btn--primary" style="flex: 1;">
+              <span id="scan-spinner" class="spinner" hidden></span>
+              <span id="scan-submit-label">Audit Contamination &amp; Impact</span>
+            </button>
+            <button type="button" id="scan-clear-btn" class="btn btn--secondary">Clear</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+            <h2 class="no-margin">Audit Breakdown</h2>
+            <span id="scan-source-badge" class="pill pill--dry" hidden>Ready</span>
+          </div>
+
+          <div id="scan-empty-state">
+            <p class="text-muted">Run any sample batch or upload an item to preview per-item bin sorting, contamination prep steps, and measurable CO₂e / landfill diversion.</p>
+          </div>
+
+          <div id="scan-results-wrap" hidden>
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <div class="kpi-card__label">Diversion Rate</div>
+                <div class="kpi-card__val" id="res-diversion-pct">0%</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-card__label">Diverted Mass</div>
+                <div class="kpi-card__val" id="res-diverted-g">0 g</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-card__label">CO₂e Avoided</div>
+                <div class="kpi-card__val" id="res-co2e">0 kg</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-card__label">Contam. Saves</div>
+                <div class="kpi-card__val" id="res-contam-saves">0</div>
+              </div>
+            </div>
+
+            <p class="text-muted" style="margin: 10px 0 8px;">Adjust estimated item weights below before committing to your Impact Ledger:</p>
+            <div id="scan-items-list" class="items-list"></div>
+
+            <div class="action-row">
+              <button type="button" id="scan-log-btn" class="btn btn--primary" style="flex: 1;">Log Batch to Impact Ledger</button>
+            </div>
+            <div id="scan-log-feedback" class="feedback-banner feedback-banner--success" hidden></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: CITY RULES EXPLORER -->
+    <section class="view-panel" data-view="rules" aria-labelledby="rules-heading" hidden>
+      <div class="card">
+        <h1 id="rules-heading">Municipal &amp; Campus Rule Pack</h1>
+        <p class="text-muted" id="rules-city-subtitle">Showing active stream bins and deterministic rules.</p>
+        <div id="rules-bins-grid" class="kpi-grid" style="margin-top: 12px;"></div>
+        <div class="field">
+          <label for="rules-search-input" class="field-label">Search 22 Material Categories (Offline Ready)</label>
+          <input type="search" id="rules-search-input" class="text-input" placeholder="Search pizza, lithium, chip packet, tetra pak, glass...">
+        </div>
+      </div>
+      <div id="rules-items-list" class="rules-grid"></div>
+    </section>
+
+    <!-- VIEW 3: IMPACT TELEMETRY & EXPORT -->
+    <section class="view-panel" data-view="impact" aria-labelledby="impact-heading" hidden>
+      <div class="card">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+          <div>
+            <h1 id="impact-heading" class="no-margin">Measurable Diversion Telemetry</h1>
+            <p class="text-muted no-margin">Client-owned IndexedDB audit log proving waste diverted, CO₂e saved, and contamination prevented.</p>
+          </div>
+          <div class="action-row" style="margin-top: 0;">
+            <button type="button" id="impact-demo-btn" class="btn btn--secondary btn--sm">Load 1-Week Demo Telemetry</button>
+            <button type="button" id="impact-copy-slip-btn" class="btn btn--secondary btn--sm">Copy Pickup Slip</button>
+            <button type="button" id="impact-csv-btn" class="btn btn--primary btn--sm">Download CSV</button>
+            <button type="button" id="impact-clear-btn" class="btn btn--secondary btn--sm">Clear Ledger</button>
+          </div>
+        </div>
+
+        <div id="impact-feedback" class="feedback-banner feedback-banner--success" hidden></div>
+
+        <div class="kpi-grid" style="margin-top: 14px;">
+          <div class="kpi-card">
+            <div class="kpi-card__label">Total Audited</div>
+            <div class="kpi-card__val" id="imp-total-kg">0.00 kg</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-card__label">Diversion Rate</div>
+            <div class="kpi-card__val" id="imp-diversion-pct">0%</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-card__label">CO₂e Avoided</div>
+            <div class="kpi-card__val" id="imp-co2e-kg">0.00 kg</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-card__label">Contam. Prevented</div>
+            <div class="kpi-card__val" id="imp-contam-count">0</div>
+          </div>
+        </div>
+
+        <div class="bin-chart-wrap" style="margin-top: 16px;">
+          <h2 class="no-margin">Stream Breakdown (by Weight)</h2>
+          <div id="imp-stacked-bar" class="stacked-bar" aria-label="Waste stream breakdown bar"></div>
+          <div id="imp-legend" class="legend-row"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Audit History &amp; Pickup Manifest Preview</h2>
+        <div id="impact-history-list" class="items-list"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: CONTAMINATION TRAP QUIZ -->
+    <section class="view-panel" data-view="quiz" aria-labelledby="quiz-heading" hidden>
+      <div class="card">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+          <h1 id="quiz-heading" class="no-margin">Spot the Contamination Trap</h1>
+          <span id="quiz-score-pill" class="pill pill--wet">Score: 0 / 0</span>
+        </div>
+        <p class="text-muted">Quick sorting drills covering common wish-cycling traps across Indian &amp; global MRFs.</p>
+
+        <div class="audit-item" style="margin-top: 12px;">
+          <h2 id="quiz-question" class="no-margin">Loading question...</h2>
+          <div id="quiz-options" class="quiz-options"></div>
+          <div id="quiz-feedback" class="feedback-banner" hidden></div>
+          <div class="action-row">
+            <button type="button" id="quiz-next-btn" class="btn btn--secondary btn--sm">Next Question</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <a href="#scan" class="bottom-nav__item bottom-nav__item--active" data-route="scan">Scan</a>
+    <a href="#rules" class="bottom-nav__item" data-route="rules">City Rules</a>
+    <a href="#impact" class="bottom-nav__item" data-route="impact">Impact</a>
+    <a href="#quiz" class="bottom-nav__item" data-route="quiz">Quiz</a>
+  </nav>
+</body>
+</html>
