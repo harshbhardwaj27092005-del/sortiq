@@ -307,3 +307,39 @@ def test_rate_limiter_ignores_spoofed_left_xff_header(monkeypatch: Any) -> None:
         headers={"X-Forwarded-For": "10.0.0.99, 203.0.113.9"},
     )
     assert blocked.status_code == 429
+
+
+def test_audit_vertex_express_aq_key_uses_aiplatform_endpoint(monkeypatch: Any) -> None:
+    _reset_rate_limiter()
+    monkeypatch.setenv("GEMINI_API_KEY", "AQ.FakeExpressToken123")
+    auditor_mod._CACHED_WORKING_MODEL = None
+    seen_urls: list[str] = []
+    seen_bodies: list[dict[str, Any]] = []
+
+    class ExpressClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> ExpressClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> bool:
+            return False
+
+        async def post(self, url: str, **kwargs: Any) -> httpx.Response:
+            seen_urls.append(url)
+            seen_bodies.append(dict(kwargs.get("json") or {}))
+            payload = {"items": [{"name": "Pizza Box", "material_key": "cardboard_greasy_mixed", "contamination_risk": "high", "weight_g": 220}]}
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+                request=httpx.Request("POST", url),
+            )
+
+    monkeypatch.setattr(httpx, "AsyncClient", ExpressClient)
+
+    res = request("POST", "/api/audit", json_body={"text": "pizza box", "city_id": "campus_hostel"})
+    assert res.status_code == 200
+    assert res.json()["audit_source"] == "gemini"
+    assert seen_urls and seen_urls[0].startswith("https://aiplatform.googleapis.com/v1/publishers/google/models/")
+    assert seen_bodies[0]["contents"][0]["role"] == "user"
