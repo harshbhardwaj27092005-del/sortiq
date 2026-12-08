@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import os
 import re
 from typing import Any
@@ -16,9 +17,17 @@ from services.rules_engine import (
     resolve_audited_items,
 )
 
+logger = logging.getLogger("sortiq.auditor")
+
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
 VERTEX_EXPRESS_API_BASE = "https://aiplatform.googleapis.com/v1/publishers/google"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+FALLBACK_GEMINI_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-flash-latest",
+    "gemini-3-flash-preview",
+    "gemini-2.5-flash-lite",
+)
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 ALLOWED_IMAGE_MIMES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
 _CACHED_WORKING_MODEL: str | None = None
@@ -101,6 +110,9 @@ def _build_gemini_prompt(text: str, city_name: str, allowed_slugs: list[str], ha
     )
 
 
+_EXCLUDED_MODEL_TOKENS = ("tts", "image", "embedding", "aqa", "robotics", "computer-use", "live")
+
+
 async def _discover_gemini_model(client: httpx.AsyncClient, headers: dict[str, str]) -> str | None:
     try:
         resp = await client.get(f"{GEMINI_API_BASE}/models", headers=headers, timeout=10.0)
@@ -112,14 +124,26 @@ async def _discover_gemini_model(client: httpx.AsyncClient, headers: dict[str, s
             for m in models
             if "generateContent" in (m.get("supportedGenerationMethods") or [])
             and "gemini" in str(m.get("name", "")).lower()
+            and not any(tok in str(m.get("name", "")).lower() for tok in _EXCLUDED_MODEL_TOKENS)
         ]
-        for pref in ("flash", "pro"):
+        for pref in ("3.5-flash", "3.1-flash", "3-flash", "flash-lite", "flash-latest", "flash", "pro"):
             for name in candidates:
                 if pref in name.lower():
                     return name
         return candidates[0] if candidates else None
     except Exception:
         return None
+
+
+async def _post_generate_content(
+    client: httpx.AsyncClient,
+    base_url: str,
+    model: str,
+    headers: dict[str, str],
+    body: dict[str, Any],
+) -> httpx.Response:
+    url = f"{base_url}/models/{model}:generateContent"
+    return await client.post(url, headers=headers, json=body)
 
 
 async def _call_gemini_audit(
@@ -134,7 +158,7 @@ async def _call_gemini_audit(
     if not api_key:
         return None
 
-    model = _CACHED_WORKING_MODEL or (os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip()
+    configured_model = _CACHED_WORKING_MODEL or (os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip()
     parts: list[dict[str, Any]] = [
         {"text": _build_gemini_prompt(text, city_name, allowed_slugs, has_image=bool(image_info))}
     ]
@@ -144,32 +168,38 @@ async def _call_gemini_audit(
 
     body = {
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"temperature": 0.15, "maxOutputTokens": 900},
+        "generationConfig": {"temperature": 0.15, "maxOutputTokens": 1200},
     }
     req_headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
-    is_vertex_express = api_key.startswith("AQ.")
 
     try:
         async with httpx.AsyncClient(timeout=25.0) as client:
-            if is_vertex_express:
-                url = f"{VERTEX_EXPRESS_API_BASE}/models/{model}:generateContent"
-                resp = await client.post(url, headers=req_headers, json=body)
-                if resp.status_code == 404 and model != "gemini-2.0-flash":
-                    model = "gemini-2.0-flash"
-                    url = f"{VERTEX_EXPRESS_API_BASE}/models/{model}:generateContent"
-                    resp = await client.post(url, headers=req_headers, json=body)
-            else:
-                url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
-                resp = await client.post(url, headers=req_headers, json=body)
+            model = configured_model
+            resp = await _post_generate_content(client, GEMINI_API_BASE, model, req_headers, body)
+
+            if resp.status_code == 404:
+                tried = {model}
+                discovered = await _discover_gemini_model(client, req_headers)
+                if discovered and discovered not in tried:
+                    tried.add(discovered)
+                    model = discovered
+                    resp = await _post_generate_content(client, GEMINI_API_BASE, model, req_headers, body)
 
                 if resp.status_code == 404:
-                    discovered = await _discover_gemini_model(client, req_headers)
-                    if discovered and discovered != model:
-                        model = discovered
-                        retry_url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
-                        resp = await client.post(retry_url, headers=req_headers, json=body)
+                    for candidate in FALLBACK_GEMINI_MODELS:
+                        if candidate in tried:
+                            continue
+                        tried.add(candidate)
+                        model = candidate
+                        resp = await _post_generate_content(client, GEMINI_API_BASE, model, req_headers, body)
+                        if resp.status_code != 404:
+                            break
+
+            if resp.status_code in (401, 403) and api_key.startswith("AQ."):
+                resp = await _post_generate_content(client, VERTEX_EXPRESS_API_BASE, model, req_headers, body)
 
             if resp.status_code != 200:
+                logger.warning("SortIQ Gemini audit HTTP %s for model=%s", resp.status_code, model)
                 return None
 
             _CACHED_WORKING_MODEL = model
@@ -181,9 +211,11 @@ async def _call_gemini_audit(
             parsed = json.loads(_strip_json_fences(raw_text))
             items = parsed.get("items") if isinstance(parsed, dict) else None
             if not isinstance(items, list) or len(items) == 0:
+                logger.warning("SortIQ Gemini audit returned empty or non-list items for model=%s", model)
                 return None
             return [item for item in items[:15] if isinstance(item, dict)]
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
+        logger.warning("SortIQ Gemini audit exception: %s", type(exc).__name__)
         return None
 
 
