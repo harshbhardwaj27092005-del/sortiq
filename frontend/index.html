@@ -70,6 +70,19 @@
             <input type="file" id="scan-file-input" accept="image/*" capture="environment" hidden>
           </div>
 
+          <div class="action-row" style="margin-top: 8px;">
+            <button type="button" id="scan-camera-btn" class="btn btn--secondary btn--sm">Live Camera Snapshot</button>
+            <button type="button" id="scan-voice-btn" class="btn btn--secondary btn--sm" hidden>Voice Input</button>
+          </div>
+
+          <div id="scan-camera-wrap" class="photo-preview-wrap" hidden>
+            <video id="scan-camera-video" class="photo-preview-img" autoplay playsinline muted></video>
+            <div class="action-row" style="padding: 8px; background: var(--bg-surface); margin-top: 0;">
+              <button type="button" id="scan-capture-btn" class="btn btn--primary btn--sm" style="flex: 1;">Capture Frame</button>
+              <button type="button" id="scan-camera-close-btn" class="btn btn--secondary btn--sm">Close Camera</button>
+            </div>
+          </div>
+
           <div id="scan-photo-wrap" class="photo-preview-wrap" hidden>
             <img id="scan-photo-img" class="photo-preview-img" alt="Selected waste item preview">
             <div class="action-row" style="padding: 8px; background: var(--bg-surface); margin-top: 0;">
@@ -144,6 +157,8 @@
               </div>
             </div>
 
+            <div id="res-impact-banner" class="impact-banner" hidden></div>
+
             <p class="text-muted" style="margin: 10px 0 8px;">Adjust estimated item weights below before committing to your Impact Ledger:</p>
             <div id="scan-items-list" class="items-list"></div>
 
@@ -182,6 +197,7 @@
             <button type="button" id="impact-demo-btn" class="btn btn--secondary btn--sm">Load 1-Week Demo Telemetry</button>
             <button type="button" id="impact-copy-slip-btn" class="btn btn--secondary btn--sm">Copy Pickup Slip</button>
             <button type="button" id="impact-csv-btn" class="btn btn--primary btn--sm">Download CSV</button>
+            <button type="button" id="impact-print-btn" class="btn btn--secondary btn--sm">Print Report</button>
             <button type="button" id="impact-clear-btn" class="btn btn--secondary btn--sm">Clear Ledger</button>
           </div>
         </div>
@@ -206,6 +222,8 @@
             <div class="kpi-card__val" id="imp-contam-count">0</div>
           </div>
         </div>
+
+        <div id="imp-equivalents-banner" class="impact-banner" hidden></div>
 
         <div class="bin-chart-wrap" style="margin-top: 16px;">
           <h2 class="no-margin">Stream Breakdown (by Weight)</h2>

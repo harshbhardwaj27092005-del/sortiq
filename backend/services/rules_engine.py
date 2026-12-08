@@ -77,6 +77,7 @@ def resolve_audited_items(raw_items: list[dict[str, Any]], city_id: str = DEFAUL
     total_weight_g = 0.0
     diverted_weight_g = 0.0
     total_co2e_kg = 0.0
+    total_value_inr = 0.0
     divertible_count = 0
     contamination_saves = 0
     bin_totals = {k: 0.0 for k in BIN_KEYS}
@@ -98,6 +99,7 @@ def resolve_audited_items(raw_items: list[dict[str, Any]], city_id: str = DEFAUL
         bin_weights = _compute_bin_weights(weight_g, spec.get("split_targets") or {"landfill": 1.0})
         diverted_g = round(bin_weights["dry"] + bin_weights["wet"] + bin_weights["ewaste"], 2)
         co2e_saved_kg = round((diverted_g / 1000.0) * float(spec["co2e_kg_per_kg"]), 4)
+        est_value_inr = round((diverted_g / 1000.0) * float(spec.get("scrap_value_inr_per_kg") or 0.0), 2)
         bin_key, bin_label = _format_bin_label(bin_weights, city_bins)
 
         if diverted_g > 0:
@@ -108,6 +110,7 @@ def resolve_audited_items(raw_items: list[dict[str, Any]], city_id: str = DEFAUL
         total_weight_g = round(total_weight_g + weight_g, 2)
         diverted_weight_g = round(diverted_weight_g + diverted_g, 2)
         total_co2e_kg = round(total_co2e_kg + co2e_saved_kg, 4)
+        total_value_inr = round(total_value_inr + est_value_inr, 2)
         for bkey in BIN_KEYS:
             bin_totals[bkey] = round(bin_totals[bkey] + bin_weights[bkey], 2)
 
@@ -129,11 +132,13 @@ def resolve_audited_items(raw_items: list[dict[str, Any]], city_id: str = DEFAUL
                 "weight_g": weight_g,
                 "diverted_g": diverted_g,
                 "co2e_saved_kg": co2e_saved_kg,
+                "est_value_inr": est_value_inr,
                 "severity": severity,
             }
         )
 
     diversion_pct = int(round((diverted_weight_g / total_weight_g) * 100)) if total_weight_g > 0 else 0
+    protected_dry_g = round(bin_totals["dry"], 2) if contamination_saves > 0 else 0.0
 
     return {
         "city_id": resolved_city_id,
@@ -147,6 +152,8 @@ def resolve_audited_items(raw_items: list[dict[str, Any]], city_id: str = DEFAUL
             "total_weight_g": total_weight_g,
             "diverted_weight_g": diverted_weight_g,
             "co2e_saved_kg": round(total_co2e_kg, 3),
+            "total_value_inr": round(total_value_inr, 2),
+            "protected_dry_g": protected_dry_g,
             "contamination_saves": contamination_saves,
             "bin_totals_g": bin_totals,
         },

@@ -56,6 +56,7 @@ def test_city_rules_schema_and_22_slugs() -> None:
     for slug, info in materials.items():
         assert info["default_weight_g"] > 0, f"{slug} missing weight"
         assert info["co2e_kg_per_kg"] >= 0, f"{slug} missing co2e"
+        assert info["scrap_value_inr_per_kg"] >= 0, f"{slug} missing scrap value"
 
 
 def test_split_action_pizza_box_diversion_math() -> None:
@@ -76,10 +77,13 @@ def test_split_action_pizza_box_diversion_math() -> None:
     assert item["bin_key"] == "split_action"
     assert item["bin_weights"] == {"dry": 110.0, "wet": 110.0, "ewaste": 0.0, "landfill": 0.0}
     assert item["diverted_g"] == 220.0
+    assert item["est_value_inr"] == 1.76
     assert res["batch_summary"]["total_weight_g"] == 220.0
     assert res["batch_summary"]["diverted_weight_g"] == 220.0
     assert res["batch_summary"]["diversion_rate_pct"] == 100
     assert res["batch_summary"]["contamination_saves"] == 1
+    assert res["batch_summary"]["total_value_inr"] == 1.76
+    assert res["batch_summary"]["protected_dry_g"] == 110.0
 
 
 def test_sanitary_zero_diversion_vs_ewaste_full_diversion() -> None:

@@ -42,6 +42,12 @@
 
     const dropzone = document.getElementById('scan-dropzone');
     const fileInput = document.getElementById('scan-file-input');
+    const cameraBtn = document.getElementById('scan-camera-btn');
+    const voiceBtn = document.getElementById('scan-voice-btn');
+    const cameraWrap = document.getElementById('scan-camera-wrap');
+    const cameraVideo = document.getElementById('scan-camera-video');
+    const captureBtn = document.getElementById('scan-capture-btn');
+    const cameraCloseBtn = document.getElementById('scan-camera-close-btn');
     const photoWrap = document.getElementById('scan-photo-wrap');
     const photoImg = document.getElementById('scan-photo-img');
     const removePhotoBtn = document.getElementById('scan-photo-remove-btn');
@@ -63,6 +69,7 @@
     const divGEl = document.getElementById('res-diverted-g');
     const co2eEl = document.getElementById('res-co2e');
     const savesEl = document.getElementById('res-contam-saves');
+    const impactBannerEl = document.getElementById('res-impact-banner');
     const itemsListEl = document.getElementById('scan-items-list');
     const logBtn = document.getElementById('scan-log-btn');
     const logFeedbackEl = document.getElementById('scan-log-feedback');
@@ -72,6 +79,24 @@
     let selectedImageBase64 = null;
     let currentBatch = null;
     let isSubmitting = false;
+    let activeStream = null;
+    let activeSpeech = null;
+
+    function stopCameraStream() {
+      if (activeStream && typeof activeStream.getTracks === 'function') {
+        activeStream.getTracks().forEach((track) => {
+          try { track.stop(); } catch (_err) {}
+        });
+      }
+      activeStream = null;
+      if (cameraVideo) cameraVideo.srcObject = null;
+      if (cameraWrap) cameraWrap.hidden = true;
+    }
+
+    function formatItemStatsText(item) {
+      const valInr = Number((item && item.est_value_inr) || 0).toFixed(2);
+      return `Diverted: ${Math.round((item && item.diverted_g) || 0)}g • CO₂e: ${Number((item && item.co2e_saved_kg) || 0).toFixed(3)}kg • Est. ₹${valInr}`;
+    }
 
     function setFeedback(msg, kind, allowRetry) {
       if (!feedbackEl) return;
@@ -102,6 +127,15 @@
       if (divGEl) divGEl.textContent = `${Math.round(s.diverted_weight_g || 0)} g`;
       if (co2eEl) co2eEl.textContent = `${Number(s.co2e_saved_kg || 0).toFixed(2)} kg`;
       if (savesEl) savesEl.textContent = String(s.contamination_saves || 0);
+      if (impactBannerEl) {
+        const valInr = Number(s.total_value_inr || 0).toFixed(2);
+        const protDry = Math.round(s.protected_dry_g || 0);
+        const kmAvoided = (Number(s.co2e_saved_kg || 0) * 4.0).toFixed(1);
+        const parts = [`Est. Recovery: ₹${valInr}`, `≈ ${kmAvoided} km car travel avoided`];
+        if (protDry > 0) parts.splice(1, 0, `Dry Stream Protected: ${protDry} g`);
+        impactBannerEl.textContent = parts.join(' • ');
+        impactBannerEl.hidden = (batch && batch.items ? batch.items.length === 0 : true);
+      }
     }
 
     function renderBatch(batch) {
@@ -150,11 +184,31 @@
         card.appendChild(reason);
 
         if (Array.isArray(item.prep_steps) && item.prep_steps.length > 0) {
+          const interactivePrep = item.bin_key === 'split_action' || item.contamination_risk === 'medium' || item.contamination_risk === 'high';
           const ul = document.createElement('ul');
-          ul.className = 'prep-list';
+          ul.className = interactivePrep ? 'prep-check-list' : 'prep-list';
+          const checks = [];
           item.prep_steps.forEach((stepText) => {
             const li = document.createElement('li');
-            li.textContent = stepText;
+            if (interactivePrep) {
+              const lbl = document.createElement('label');
+              lbl.className = 'prep-check-label';
+              const cb = document.createElement('input');
+              cb.type = 'checkbox';
+              cb.className = 'prep-check';
+              cb.addEventListener('change', () => {
+                const allChecked = checks.length > 0 && checks.every((c) => c.checked);
+                card.classList.toggle('audit-item--verified', allChecked);
+              });
+              checks.push(cb);
+              const txt = document.createElement('span');
+              txt.textContent = stepText;
+              lbl.appendChild(cb);
+              lbl.appendChild(txt);
+              li.appendChild(lbl);
+            } else {
+              li.textContent = stepText;
+            }
             ul.appendChild(li);
           });
           card.appendChild(ul);
@@ -164,7 +218,7 @@
         weightRow.className = 'weight-row';
 
         const statsSpan = document.createElement('span');
-        statsSpan.textContent = `Diverted: ${Math.round(item.diverted_g || 0)}g • CO₂e: ${Number(item.co2e_saved_kg || 0).toFixed(3)}kg`;
+        statsSpan.textContent = formatItemStatsText(item);
 
         const weightLabel = document.createElement('label');
         weightLabel.textContent = 'Weight (g): ';
@@ -191,7 +245,7 @@
           recomputed.audit_source = currentBatch.audit_source;
           currentBatch = recomputed;
           const updatedItem = currentBatch.items[idx];
-          statsSpan.textContent = `Diverted: ${Math.round(updatedItem.diverted_g || 0)}g • CO₂e: ${Number(updatedItem.co2e_saved_kg || 0).toFixed(3)}kg`;
+          statsSpan.textContent = formatItemStatsText(updatedItem);
           updateSummaryCards(currentBatch);
         });
 
@@ -315,6 +369,96 @@
       });
     }
 
+    if (cameraBtn && cameraWrap && cameraVideo) {
+      cameraBtn.addEventListener('click', async () => {
+        if (!global.navigator || !global.navigator.mediaDevices || typeof global.navigator.mediaDevices.getUserMedia !== 'function') {
+          setFeedback('Live camera is not supported in this browser. Upload or drop a photo above instead.', 'warning', false);
+          return;
+        }
+        try {
+          stopCameraStream();
+          activeStream = await global.navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          cameraVideo.srcObject = activeStream;
+          cameraWrap.hidden = false;
+          if (dropzone) dropzone.hidden = true;
+          if (photoWrap) photoWrap.hidden = true;
+          setFeedback('', '', false);
+        } catch (_err) {
+          setFeedback('Camera permission denied or unavailable. Upload a waste photo above instead.', 'warning', false);
+        }
+      });
+    }
+
+    if (captureBtn && cameraVideo) {
+      captureBtn.addEventListener('click', () => {
+        const vw = cameraVideo.videoWidth || 640;
+        const vh = cameraVideo.videoHeight || 480;
+        const maxDim = 1024;
+        let w = vw;
+        let h = vh;
+        if (w > maxDim || h > maxDim) {
+          const scale = maxDim / Math.max(w, h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(cameraVideo, 0, 0, w, h);
+        selectedImageBase64 = canvas.toDataURL('image/jpeg', 0.78);
+        stopCameraStream();
+        if (photoImg) photoImg.src = selectedImageBase64;
+        if (photoWrap) photoWrap.hidden = false;
+        if (dropzone) dropzone.hidden = true;
+        if (fallbackChipWrap) fallbackChipWrap.hidden = true;
+      });
+    }
+
+    if (cameraCloseBtn) {
+      cameraCloseBtn.addEventListener('click', () => {
+        stopCameraStream();
+        if (dropzone && !selectedImageBase64) dropzone.hidden = false;
+      });
+    }
+
+    const SpeechRec = global.SpeechRecognition || global.webkitSpeechRecognition;
+    if (voiceBtn && typeof SpeechRec === 'function') {
+      voiceBtn.hidden = false;
+      voiceBtn.addEventListener('click', () => {
+        if (activeSpeech) {
+          try { activeSpeech.stop(); } catch (_err) {}
+          return;
+        }
+        const rec = new SpeechRec();
+        rec.lang = 'en-US';
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        activeSpeech = rec;
+        voiceBtn.textContent = 'Listening... (Stop)';
+        rec.onresult = (event) => {
+          const transcript = event.results && event.results[0] && event.results[0][0] ? String(event.results[0][0].transcript || '').trim() : '';
+          if (transcript) {
+            const existing = String(textInput.value || '').trim();
+            textInput.value = existing ? `${existing}, ${transcript}` : transcript;
+          }
+        };
+        rec.onerror = () => {
+          setFeedback('Voice capture ended without speech. Type or try again.', 'warning', false);
+        };
+        rec.onend = () => {
+          activeSpeech = null;
+          voiceBtn.textContent = 'Voice Input';
+        };
+        try {
+          rec.start();
+        } catch (_err) {
+          activeSpeech = null;
+          voiceBtn.textContent = 'Voice Input';
+        }
+      });
+    }
+
     sampleBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         textInput.value = btn.getAttribute('data-sample') || '';
@@ -337,6 +481,7 @@
 
     if (clearBtn) {
       clearBtn.addEventListener('click', () => {
+        stopCameraStream();
         currentBatch = null;
         textInput.value = '';
         selectedImageBase64 = null;

@@ -176,12 +176,31 @@ async function runDomTests() {
   assert.strictEqual(byId['scan-results-wrap'].hidden, false, 'Results wrap must be visible after audit');
   assert.strictEqual(byId['scan-items-list'].children.length, 3, 'Must render 3 audited item cards');
   assert(collectText(byId['scan-items-list']).includes('Pizza Box') || collectText(byId['scan-items-list']).includes('pizza box'));
+  assert(byId['res-impact-banner'].textContent.includes('Est. Recovery:'), 'Scan impact banner must display scrap value');
+
+  // Toggle interactive prep checkboxes on first split card -> marks verified
+  const firstCard = byId['scan-items-list'].children[0];
+  const checkboxes = firstCard.querySelectorAll('input');
+  assert(checkboxes.length >= 2, 'Split item must render interactive prep checkboxes');
+  checkboxes.forEach((cb) => {
+    cb.checked = true;
+    cb.dispatchEvent({ type: 'change' });
+  });
+  assert(firstCard.classList.contains('audit-item--verified'), 'Checking all prep steps must mark item verified');
 
   // Log batch to Impact Ledger
   await win.SortIQ.scanner.logCurrentBatch();
   await win.SortIQ.impact.refresh();
   const ledgerText = collectText(byId['impact-history-list']);
   assert(ledgerText.includes('3 items') || ledgerText.includes('Campus / Hostel'), 'Impact ledger must show logged batch');
+  assert(byId['imp-equivalents-banner'].textContent.includes('car travel avoided'), 'Impact banner must display driving equivalent');
+
+  // Remove logged batch via Remove button
+  const removeButtons = byId['impact-history-list'].querySelectorAll('button');
+  assert(removeButtons.length >= 1, 'History item must render Remove button');
+  removeButtons[0].click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert(collectText(byId['impact-history-list']).includes('No batches logged yet'), 'Remove button must delete batch cleanly');
 
   // Rules view renders 22 material entries
   win.SortIQ.rules.refresh();

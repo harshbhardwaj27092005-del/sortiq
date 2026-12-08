@@ -67,12 +67,15 @@ async function runTests() {
   assert.strictEqual(batch.batch_summary.total_weight_g, 326);
   assert.strictEqual(batch.batch_summary.diverted_weight_g, 326);
   assert.strictEqual(batch.batch_summary.diversion_rate_pct, 100);
+  assert(batch.batch_summary.total_value_inr > 10, 'Expected scrap recovery INR > 10');
+  assert(batch.batch_summary.protected_dry_g > 100, 'Expected protected dry batch grams > 100');
 
   // 2. Weight edit recalculates totals & bin sums accurately
   const editedItems = batch.items.map((it, idx) => (idx === 0 ? { ...it, weight_g: 400 } : it));
   const recomputed = SortIQ.offlineAuditor.recomputeBatch(editedItems, 'bengaluru_bbmp');
   assert.strictEqual(recomputed.batch_summary.total_weight_g, 506);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(recomputed.items[0].bin_weights)), { dry: 200, wet: 200, ewaste: 0, landfill: 0 });
+  assert(recomputed.batch_summary.total_value_inr > batch.batch_summary.total_value_inr, 'Weight increase should increase recovery value');
 
   // 3. CSV export formula-injection safety & escaping
   const evilAudit = {
@@ -104,6 +107,11 @@ async function runTests() {
   await SortIQ.db.logAudit(wsEvil);
   const stored = await SortIQ.db.listAudits();
   assert.strictEqual(stored.filter((r) => r.id === 'dup_1').length, 1, 'Duplicate IDs must not accumulate in fallback store');
+  const stats = SortIQ.db.computeLedgerStats(stored);
+  assert(stats.km_driving_avoided > 0 && stats.phone_charges_saved > 0, 'Ledger stats must compute environmental equivalents');
+  await SortIQ.db.deleteAudit('dup_1');
+  const afterDelete = await SortIQ.db.listAudits();
+  assert.strictEqual(afterDelete.filter((r) => r.id === 'dup_1').length, 0, 'deleteAudit must remove specific record');
 
   // 3C. Localhost must resolve to local :8000 even if meta tag points to Render
   const localWin = loadSortIQModules(null, 'localhost');

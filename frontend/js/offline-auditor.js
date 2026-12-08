@@ -82,6 +82,7 @@
     let totalWeightG = 0;
     let divertedWeightG = 0;
     let totalCo2eKg = 0;
+    let totalValueInr = 0;
     let divertibleCount = 0;
     let contaminationSaves = 0;
     const binTotalsG = { dry: 0, wet: 0, ewaste: 0, landfill: 0 };
@@ -102,6 +103,7 @@
       const binWeights = computeBinWeights(weightG, spec.split_targets || { landfill: 1.0 });
       const divertedG = Math.round((binWeights.dry + binWeights.wet + binWeights.ewaste) * 100) / 100;
       const co2eSavedKg = Math.round((divertedG / 1000) * Number(spec.co2e_kg_per_kg || 0) * 10000) / 10000;
+      const estValueInr = Math.round((divertedG / 1000) * Number(spec.scrap_value_inr_per_kg || 0) * 100) / 100;
       const { bin_key, bin_label } = formatBinLabel(binWeights, cityBins);
 
       if (divertedG > 0) divertibleCount += 1;
@@ -110,6 +112,7 @@
       totalWeightG = Math.round((totalWeightG + weightG) * 100) / 100;
       divertedWeightG = Math.round((divertedWeightG + divertedG) * 100) / 100;
       totalCo2eKg = Math.round((totalCo2eKg + co2eSavedKg) * 10000) / 10000;
+      totalValueInr = Math.round((totalValueInr + estValueInr) * 100) / 100;
       BIN_KEYS.forEach((bk) => {
         binTotalsG[bk] = Math.round((binTotalsG[bk] + binWeights[bk]) * 100) / 100;
       });
@@ -129,11 +132,13 @@
         weight_g: weightG,
         diverted_g: divertedG,
         co2e_saved_kg: co2eSavedKg,
+        est_value_inr: estValueInr,
         severity
       };
     });
 
     const diversionRatePct = totalWeightG > 0 ? Math.round((divertedWeightG / totalWeightG) * 100) : 0;
+    const protectedDryG = contaminationSaves > 0 ? Math.round(binTotalsG.dry * 100) / 100 : 0;
 
     return {
       city_id: resolvedCityId,
@@ -147,6 +152,8 @@
         total_weight_g: totalWeightG,
         diverted_weight_g: divertedWeightG,
         co2e_saved_kg: Math.round(totalCo2eKg * 1000) / 1000,
+        total_value_inr: Math.round(totalValueInr * 100) / 100,
+        protected_dry_g: protectedDryG,
         contamination_saves: contaminationSaves,
         bin_totals_g: binTotalsG
       }

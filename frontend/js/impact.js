@@ -11,6 +11,7 @@
     const divPctEl = document.getElementById('imp-diversion-pct');
     const co2eKgEl = document.getElementById('imp-co2e-kg');
     const contamEl = document.getElementById('imp-contam-count');
+    const eqBannerEl = document.getElementById('imp-equivalents-banner');
     const barEl = document.getElementById('imp-stacked-bar');
     const legendEl = document.getElementById('imp-legend');
     const historyEl = document.getElementById('impact-history-list');
@@ -19,6 +20,7 @@
     const demoBtn = document.getElementById('impact-demo-btn');
     const slipBtn = document.getElementById('impact-copy-slip-btn');
     const csvBtn = document.getElementById('impact-csv-btn');
+    const printBtn = document.getElementById('impact-print-btn');
     const clearBtn = document.getElementById('impact-clear-btn');
 
     if (!historyEl) return null;
@@ -71,6 +73,14 @@
       if (divPctEl) divPctEl.textContent = `${stats.diversion_rate_pct}%`;
       if (co2eKgEl) co2eKgEl.textContent = `${Number(stats.co2e_saved_kg || 0).toFixed(2)} kg`;
       if (contamEl) contamEl.textContent = String(stats.contamination_saves || 0);
+      if (eqBannerEl) {
+        if (audits.length > 0) {
+          eqBannerEl.textContent = `Est. Scrap / Compost Value: ₹${Number(stats.total_value_inr || 0).toFixed(2)} • ≈ ${Number(stats.km_driving_avoided || 0).toFixed(1)} km car travel avoided • ${stats.phone_charges_saved || 0} smartphone charges saved`;
+          eqBannerEl.hidden = false;
+        } else {
+          eqBannerEl.hidden = true;
+        }
+      }
 
       renderBar(stats.bin_totals_g, stats.total_weight_g);
 
@@ -105,14 +115,31 @@
         itemsSummary.className = 'text-muted no-margin';
         itemsSummary.textContent = (audit.items || []).map((i) => i.name).join(' • ');
 
-        const meta = document.createElement('p');
-        meta.className = 'no-margin';
-        meta.style.fontSize = '0.8rem';
-        meta.textContent = `CO₂e saved: ${Number(s.co2e_saved_kg || 0).toFixed(3)} kg • Contamination saves: ${s.contamination_saves || 0}`;
+        const metaRow = document.createElement('div');
+        metaRow.className = 'weight-row';
+
+        const meta = document.createElement('span');
+        const valInr = Number(s.total_value_inr || 0).toFixed(2);
+        meta.textContent = `CO₂e saved: ${Number(s.co2e_saved_kg || 0).toFixed(3)} kg • Value: ₹${valInr} • Contam. saves: ${s.contamination_saves || 0}`;
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn--secondary btn--sm btn--ghost-danger';
+        delBtn.textContent = 'Remove';
+        delBtn.addEventListener('click', async () => {
+          if (typeof db.deleteAudit === 'function') {
+            await db.deleteAudit(audit.id);
+            await refresh();
+            showNotice('Removed batch from Impact Ledger.');
+          }
+        });
+
+        metaRow.appendChild(meta);
+        metaRow.appendChild(delBtn);
 
         card.appendChild(head);
         card.appendChild(itemsSummary);
-        card.appendChild(meta);
+        card.appendChild(metaRow);
         historyEl.appendChild(card);
       });
 
@@ -165,6 +192,16 @@
         if (document.body && a.parentNode) document.body.removeChild(a);
         URL.revokeObjectURL(url);
         showNotice(`Exported ${audits.length} batch(es) to CSV.`);
+      });
+    }
+
+    if (printBtn) {
+      printBtn.addEventListener('click', () => {
+        if (typeof global.print === 'function') {
+          global.print();
+        } else {
+          showNotice('Use browser Print (Ctrl+P) to save PDF report.');
+        }
       });
     }
 

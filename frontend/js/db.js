@@ -114,12 +114,27 @@
     });
   }
 
+  async function deleteAudit(id) {
+    if (!id) return false;
+    const filtered = readFallback().filter((item) => item && item.id !== id);
+    writeFallback(filtered);
+    const db = await openDb();
+    if (!db) return true;
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(id);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  }
+
   function computeLedgerStats(audits) {
     const rows = Array.isArray(audits) ? audits : [];
     const binTotalsG = { dry: 0, wet: 0, ewaste: 0, landfill: 0 };
     let totalWeightG = 0;
     let divertedWeightG = 0;
     let totalCo2eKg = 0;
+    let totalValueInr = 0;
     let contaminationSaves = 0;
     let totalItems = 0;
 
@@ -128,6 +143,11 @@
       totalWeightG += Number(s.total_weight_g || 0);
       divertedWeightG += Number(s.diverted_weight_g || 0);
       totalCo2eKg += Number(s.co2e_saved_kg || 0);
+      if (s.total_value_inr !== undefined && s.total_value_inr !== null) {
+        totalValueInr += Number(s.total_value_inr || 0);
+      } else if (Array.isArray(audit.items)) {
+        totalValueInr += audit.items.reduce((acc, it) => acc + Number((it && it.est_value_inr) || 0), 0);
+      }
       contaminationSaves += Number(s.contamination_saves || 0);
       totalItems += Number(s.item_count || (audit.items ? audit.items.length : 0));
 
@@ -138,13 +158,17 @@
     });
 
     const diversionPct = totalWeightG > 0 ? Math.round((divertedWeightG / totalWeightG) * 100) : 0;
+    const co2eRounded = Math.round(totalCo2eKg * 1000) / 1000;
     return {
       audit_count: rows.length,
       total_items: totalItems,
       total_weight_g: Math.round(totalWeightG * 100) / 100,
       diverted_weight_g: Math.round(divertedWeightG * 100) / 100,
       diversion_rate_pct: diversionPct,
-      co2e_saved_kg: Math.round(totalCo2eKg * 1000) / 1000,
+      co2e_saved_kg: co2eRounded,
+      total_value_inr: Math.round(totalValueInr * 100) / 100,
+      km_driving_avoided: Math.round(co2eRounded * 4.0 * 10) / 10,
+      phone_charges_saved: Math.round(co2eRounded * 121),
       contamination_saves: contaminationSaves,
       bin_totals_g: {
         dry: Math.round(binTotalsG.dry * 100) / 100,
@@ -175,7 +199,8 @@
       'Contamination Risk',
       'Weight (g)',
       'Diverted (g)',
-      'CO2e Saved (kg)'
+      'CO2e Saved (kg)',
+      'Est. Value (INR)'
     ].map(escapeCsvCell).join(',');
 
     const lines = [header];
@@ -192,7 +217,8 @@
             item.contamination_risk,
             item.weight_g,
             item.diverted_g,
-            item.co2e_saved_kg
+            item.co2e_saved_kg,
+            item.est_value_inr || 0
           ]
             .map(escapeCsvCell)
             .join(',')
@@ -216,7 +242,8 @@
       `Reject / Sanitary Disposal: ${kg(stats.bin_totals_g.landfill)} kg`,
       `----------------------------------------`,
       `Diversion Rate: ${stats.diversion_rate_pct}% (${kg(stats.diverted_weight_g)} / ${kg(stats.total_weight_g)} kg)`,
-      `Estimated CO2e Avoided: ${stats.co2e_saved_kg} kg CO2e`,
+      `Estimated CO2e Avoided: ${stats.co2e_saved_kg} kg CO2e (~${stats.km_driving_avoided} km driving / ${stats.phone_charges_saved} phone charges)`,
+      `Est. Kabadi / Recovery Value: INR ${stats.total_value_inr.toFixed(2)}`,
       `Contamination Traps Prevented: ${stats.contamination_saves}`
     ].join('\n');
   }
@@ -240,6 +267,7 @@
     logAudit,
     listAudits,
     clearAudits,
+    deleteAudit,
     computeLedgerStats,
     exportLedgerCsv,
     buildPickupManifestText,

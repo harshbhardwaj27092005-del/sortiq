@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'sortiq-v1';
+const CACHE_VERSION = 'sortiq-v2';
 
 const PRECACHE_URLS = [
   './',
