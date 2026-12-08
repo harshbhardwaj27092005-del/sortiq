@@ -387,3 +387,44 @@ def test_audit_vertex_express_aq_key_falls_back_to_aiplatform_on_403(monkeypatch
     assert res.json()["audit_source"] == "gemini"
     assert len(seen_urls) == 2
     assert seen_urls[1].startswith("https://aiplatform.googleapis.com/v1/publishers/google/models/")
+
+
+def test_audit_recovers_from_503_and_invalid_json_without_caching_bad_model(monkeypatch: Any) -> None:
+    _reset_rate_limiter()
+    monkeypatch.setenv("GEMINI_API_KEY", "AQ.FakeStudioToken123")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.5-flash")
+    auditor_mod._CACHED_WORKING_MODEL = None
+    seen_urls: list[str] = []
+
+    class FlakyModelClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> FlakyModelClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> bool:
+            return False
+
+        async def post(self, url: str, **kwargs: Any) -> httpx.Response:
+            seen_urls.append(url)
+            if "gemini-3.5-flash:" in url:
+                return httpx.Response(
+                    200,
+                    json={"candidates": [{"content": {"parts": [{"text": "not valid json {["}]}}]},
+                    request=httpx.Request("POST", url),
+                )
+            payload = {"items": [{"name": "PET Bottle", "material_key": "plastic_pet", "contamination_risk": "low", "weight_g": 28}]}
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+                request=httpx.Request("POST", url),
+            )
+
+    monkeypatch.setattr(httpx, "AsyncClient", FlakyModelClient)
+
+    res = request("POST", "/api/audit", json_body={"text": "pet bottle", "city_id": "campus_hostel"})
+    assert res.status_code == 200
+    assert res.json()["audit_source"] == "gemini"
+    assert auditor_mod._CACHED_WORKING_MODEL == "gemini-3.5-flash-lite"
+    assert seen_urls[1].startswith("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")

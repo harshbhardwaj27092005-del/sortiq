@@ -126,7 +126,7 @@ async def _discover_gemini_model(client: httpx.AsyncClient, headers: dict[str, s
             and "gemini" in str(m.get("name", "")).lower()
             and not any(tok in str(m.get("name", "")).lower() for tok in _EXCLUDED_MODEL_TOKENS)
         ]
-        for pref in ("3.5-flash", "3.1-flash", "3-flash", "flash-lite", "flash-latest", "flash", "pro"):
+        for pref in ("3.5-flash-lite", "flash-lite", "flash-latest", "3.5-flash", "3.1-flash", "3-flash", "flash", "pro"):
             for name in candidates:
                 if pref in name.lower():
                     return name
@@ -144,6 +144,23 @@ async def _post_generate_content(
 ) -> httpx.Response:
     url = f"{base_url}/models/{model}:generateContent"
     return await client.post(url, headers=headers, json=body)
+
+
+def _extract_valid_items(resp: httpx.Response, model: str) -> list[dict[str, Any]] | None:
+    try:
+        resp_json = resp.json()
+        raw_text = (
+            ((resp_json.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}]
+        )[0].get("text", "")
+        parsed = json.loads(_strip_json_fences(raw_text))
+        items = parsed.get("items") if isinstance(parsed, dict) else None
+        if not isinstance(items, list) or len(items) == 0:
+            logger.warning("SortIQ Gemini audit returned empty or non-list items for model=%s", model)
+            return None
+        return [item for item in items[:15] if isinstance(item, dict)]
+    except (ValueError, KeyError, TypeError, IndexError) as exc:
+        logger.warning("SortIQ Gemini audit parse exception for model=%s: %s", model, type(exc).__name__)
+        return None
 
 
 async def _call_gemini_audit(
@@ -168,7 +185,11 @@ async def _call_gemini_audit(
 
     body = {
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"temperature": 0.15, "maxOutputTokens": 1200},
+        "generationConfig": {
+            "temperature": 0.15,
+            "maxOutputTokens": 2048,
+            "responseMimeType": "application/json",
+        },
     }
     req_headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
 
@@ -176,44 +197,58 @@ async def _call_gemini_audit(
         async with httpx.AsyncClient(timeout=25.0) as client:
             model = configured_model
             resp = await _post_generate_content(client, GEMINI_API_BASE, model, req_headers, body)
+            if resp.status_code == 200:
+                valid = _extract_valid_items(resp, model)
+                if valid:
+                    _CACHED_WORKING_MODEL = model
+                    return valid
+                _CACHED_WORKING_MODEL = None
+                # Retry once on fallback models if primary model emitted invalid JSON.
+                tried = {model}
+            elif resp.status_code in (401, 403) and api_key.startswith("AQ."):
+                resp = await _post_generate_content(client, VERTEX_EXPRESS_API_BASE, model, req_headers, body)
+                if resp.status_code == 200:
+                    valid = _extract_valid_items(resp, model)
+                    if valid:
+                        _CACHED_WORKING_MODEL = model
+                        return valid
+                logger.warning("SortIQ Gemini audit HTTP %s for model=%s", resp.status_code, model)
+                return None
+            else:
+                tried = {model}
+
+            if resp.status_code in (404, 429, 503):
+                _CACHED_WORKING_MODEL = None
 
             if resp.status_code == 404:
-                tried = {model}
                 discovered = await _discover_gemini_model(client, req_headers)
                 if discovered and discovered not in tried:
                     tried.add(discovered)
                     model = discovered
                     resp = await _post_generate_content(client, GEMINI_API_BASE, model, req_headers, body)
+                    if resp.status_code == 200:
+                        valid = _extract_valid_items(resp, model)
+                        if valid:
+                            _CACHED_WORKING_MODEL = model
+                            return valid
 
-                if resp.status_code == 404:
-                    for candidate in FALLBACK_GEMINI_MODELS:
-                        if candidate in tried:
-                            continue
-                        tried.add(candidate)
-                        model = candidate
-                        resp = await _post_generate_content(client, GEMINI_API_BASE, model, req_headers, body)
-                        if resp.status_code != 404:
-                            break
+            if resp.status_code in (200, 404, 429, 503):
+                for candidate in FALLBACK_GEMINI_MODELS:
+                    if candidate in tried:
+                        continue
+                    tried.add(candidate)
+                    model = candidate
+                    resp = await _post_generate_content(client, GEMINI_API_BASE, model, req_headers, body)
+                    if resp.status_code == 200:
+                        valid = _extract_valid_items(resp, model)
+                        if valid:
+                            _CACHED_WORKING_MODEL = model
+                            return valid
+                    elif resp.status_code not in (404, 429, 503):
+                        break
 
-            if resp.status_code in (401, 403) and api_key.startswith("AQ."):
-                resp = await _post_generate_content(client, VERTEX_EXPRESS_API_BASE, model, req_headers, body)
-
-            if resp.status_code != 200:
-                logger.warning("SortIQ Gemini audit HTTP %s for model=%s", resp.status_code, model)
-                return None
-
-            _CACHED_WORKING_MODEL = model
-            resp_json = resp.json()
-            raw_text = (
-                ((resp_json.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}]
-            )[0].get("text", "")
-
-            parsed = json.loads(_strip_json_fences(raw_text))
-            items = parsed.get("items") if isinstance(parsed, dict) else None
-            if not isinstance(items, list) or len(items) == 0:
-                logger.warning("SortIQ Gemini audit returned empty or non-list items for model=%s", model)
-                return None
-            return [item for item in items[:15] if isinstance(item, dict)]
+            logger.warning("SortIQ Gemini audit HTTP %s for model=%s", resp.status_code, model)
+            return None
     except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
         logger.warning("SortIQ Gemini audit exception: %s", type(exc).__name__)
         return None
