@@ -17,6 +17,7 @@ from services.rules_engine import (
 )
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+VERTEX_EXPRESS_API_BASE = "https://aiplatform.googleapis.com/v1/publishers/google"
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 ALLOWED_IMAGE_MIMES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
@@ -142,22 +143,31 @@ async def _call_gemini_audit(
         parts.append({"inline_data": {"mime_type": mime, "data": b64_data}})
 
     body = {
-        "contents": [{"parts": parts}],
+        "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {"temperature": 0.15, "maxOutputTokens": 900},
     }
     req_headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+    is_vertex_express = api_key.startswith("AQ.")
 
     try:
         async with httpx.AsyncClient(timeout=25.0) as client:
-            url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
-            resp = await client.post(url, headers=req_headers, json=body)
+            if is_vertex_express:
+                url = f"{VERTEX_EXPRESS_API_BASE}/models/{model}:generateContent"
+                resp = await client.post(url, headers=req_headers, json=body)
+                if resp.status_code == 404 and model != "gemini-2.0-flash":
+                    model = "gemini-2.0-flash"
+                    url = f"{VERTEX_EXPRESS_API_BASE}/models/{model}:generateContent"
+                    resp = await client.post(url, headers=req_headers, json=body)
+            else:
+                url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
+                resp = await client.post(url, headers=req_headers, json=body)
 
-            if resp.status_code == 404:
-                discovered = await _discover_gemini_model(client, req_headers)
-                if discovered and discovered != model:
-                    model = discovered
-                    retry_url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
-                    resp = await client.post(retry_url, headers=req_headers, json=body)
+                if resp.status_code == 404:
+                    discovered = await _discover_gemini_model(client, req_headers)
+                    if discovered and discovered != model:
+                        model = discovered
+                        retry_url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
+                        resp = await client.post(retry_url, headers=req_headers, json=body)
 
             if resp.status_code != 200:
                 return None

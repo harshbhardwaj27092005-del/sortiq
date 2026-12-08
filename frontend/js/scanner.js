@@ -180,7 +180,7 @@
           const parsed = Number(weightInput.value);
           const clamped = Number.isFinite(parsed) ? Math.min(20000, Math.max(5, Math.round(parsed))) : 50;
           weightInput.value = String(clamped);
-          weightInput.dispatchEvent({ type: 'input' });
+          weightInput.dispatchEvent(typeof global.Event === 'function' ? new global.Event('input', { bubbles: true }) : { type: 'input' });
         });
         weightInput.addEventListener('input', () => {
           const nextG = Number(weightInput.value);
